@@ -24,6 +24,10 @@ function getAuthClient() {
     type: 'external_account',
     audience: `//iam.googleapis.com/projects/${projectNumber}/locations/global/workloadIdentityPools/${poolId}/providers/${providerId}`,
     subject_token_type: 'urn:ietf:params:oauth:token-type:jwt',
+    // The default cloud-platform scope is not sufficient for the Analytics
+    // Data API. Request the read-only Analytics scope when impersonating the
+    // service account.
+    scopes: ['https://www.googleapis.com/auth/analytics.readonly'],
     token_url: 'https://sts.googleapis.com/v1/token',
     service_account_impersonation_url: `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${serviceAccount}:generateAccessToken`,
     subject_token_supplier: {
