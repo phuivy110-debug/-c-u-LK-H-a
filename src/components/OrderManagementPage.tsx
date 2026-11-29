@@ -583,14 +583,15 @@ export const OrderManagementPage: React.FC<OrderManagementPageProps> = ({ onNavi
     }
   };
 
-  const handleTestConnector = async (provider: ConnectorProviderId) => {
+  const handleTestConnector = async (provider: ConnectorProviderId, reportDate?: string) => {
     if (!adminToken || isLocalBrowserMode) return;
     setTestingProvider(provider);
     setFeedback(null);
     try {
       const res = await fetch(`/api/connectors/${provider}/test`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${adminToken}` },
+        headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+        body: reportDate ? JSON.stringify({ reportDate }) : undefined,
       });
       const data = await parseSafeJson(res);
       if (data?.connector) {
@@ -1316,6 +1317,23 @@ export const OrderManagementPage: React.FC<OrderManagementPageProps> = ({ onNavi
                               <RefreshCw className={`w-3.5 h-3.5 ${isTesting ? 'animate-spin' : ''}`} />
                               <span>{isTesting ? 'Đang kiểm tra...' : 'Test kết nối'}</span>
                             </button>
+
+                            {conn.provider === 'telegram' && (
+                              <button
+                                type="button"
+                                disabled={isTesting}
+                                onClick={() => {
+                                  const yesterday = new Intl.DateTimeFormat('en-CA', {
+                                    timeZone: 'Asia/Ho_Chi_Minh',
+                                  }).format(new Date(Date.now() - 86400000));
+                                  handleTestConnector(conn.provider, yesterday);
+                                }}
+                                className="h-9 px-3 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                                <span>Gửi báo cáo hôm qua</span>
+                              </button>
+                            )}
 
                             {conn.source === 'admin-ui' && (
                               <button
