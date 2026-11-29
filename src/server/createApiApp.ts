@@ -1054,32 +1054,24 @@ export function createApiApp(): express.Express {
     });
     const validOrders = orders.filter((order) => order.status !== 'cancelled');
     const revenue = validOrders.reduce((sum, order) => sum + Math.round(Number(order.total) || 0), 0);
+    const dateLabel = dateKey.split('-').reverse().join('/');
     const lines = [
-      `📊 <b>BÁO CÁO WEBSITE LK HÒA</b>`,
-      `<b>${getVietnamDateLabel(new Date(`${dateKey}T12:00:00+07:00`))}</b>`,
+      `📊 <b>LK HÒA · BÁO CÁO GA4</b> · <b>${dateLabel}</b>`,
       '',
       ...(ga4 ? [
-        '<b>GA4 chính thức:</b>',
-        `👤 Người dùng hoạt động: <b>${ga4.activeUsers}</b>`,
-        `🧭 Phiên truy cập: <b>${ga4.sessions}</b>`,
-        `📄 Lượt xem trang: <b>${ga4.screenPageViews}</b>`,
-        `⚡ Sự kiện: <b>${ga4.eventCount}</b>`,
-        `💰 Doanh thu GA4: <b>${ga4.totalRevenue.toLocaleString('vi-VN')}đ</b>`,
+        `👤 <b>${ga4.activeUsers}</b> người · 🧭 <b>${ga4.sessions}</b> phiên · 📄 <b>${ga4.screenPageViews}</b> lượt xem`,
+        `⚡ <b>${ga4.eventCount}</b> sự kiện · 💰 Doanh thu GA4: <b>${ga4.totalRevenue.toLocaleString('vi-VN')}đ</b>`,
+      ] : [`⚠️ GA4 chưa đọc được: <i>${ga4Error.replace(/[<>&]/g, '')}</i>`]),
+      '',
+      `🧾 Đơn website: <b>${validOrders.length}</b> · Doanh thu ghi nhận: <b>${revenue.toLocaleString('vi-VN')}đ</b>`,
+      ...(events.affiliate_click ? [`🔗 Affiliate: <b>${events.affiliate_click}</b> click`] : []),
+      ...(topProducts.length ? [
         '',
+        '<b>Top sản phẩm:</b>',
+        ...topProducts.map((item) => `• ${item.name.replace(/[<>&]/g, '')}: ${item.count}`),
       ] : []),
-      ...(ga4Error ? [`⚠️ GA4 chưa đọc được: <i>${ga4Error.replace(/[<>&]/g, '')}</i>`, ''] : []),
-      `👀 Lượt truy cập: <b>${analyticsData.dailyPageViews[dateKey] || 0}</b>`,
-      `🛍️ Xem sản phẩm: <b>${events.view_item || 0}</b>`,
-      `➕ Thêm vào giỏ: <b>${events.add_to_cart || 0}</b>`,
-      `💳 Bắt đầu thanh toán: <b>${events.begin_checkout || 0}</b>`,
-      `🔗 Click affiliate: <b>${events.affiliate_click || 0}</b>`,
-      `🧾 Đơn hàng: <b>${validOrders.length}</b>`,
-      `💰 Doanh thu ghi nhận: <b>${revenue.toLocaleString('vi-VN')}đ</b>`,
       '',
-      '<b>Top sản phẩm tương tác:</b>',
-      ...(topProducts.length ? topProducts.map((item) => `• ${item.name.replace(/[<>&]/g, '')}: ${item.count}`) : ['• Chưa có dữ liệu']),
-      '',
-      'Nguồn: docaulkhoa.vn · Báo cáo tự động lúc 21:00',
+      'Nguồn: docaulkhoa.vn · Tự động 21:00',
     ];
     return sendTelegramMessageInternal(lines.join('\n'), 7000);
   };
