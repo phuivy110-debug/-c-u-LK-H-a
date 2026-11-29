@@ -1057,6 +1057,10 @@ export function createApiApp(): express.Express {
     const configuredSecret = (process.env.CRON_SECRET || '').trim();
     const providedSecret = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
     if (!configuredSecret || providedSecret !== configuredSecret) return res.status(401).json({ error: 'Unauthorized cron request.' });
+    // Cron runs in a fresh serverless instance. Load the durable Neon connector config
+    // before resolving Telegram credentials; otherwise the report would silently see an
+    // empty in-memory cache even though the Admin UI shows Telegram as connected.
+    await hydrateConnectorsConfig(true);
     const dateKey = getTodayStr();
     if (analyticsData.dailyReportSent[dateKey] && req.query.force !== '1') {
       return res.json({ success: true, alreadySent: true, date: dateKey });
