@@ -1592,10 +1592,12 @@ export function createApiApp(): express.Express {
         const data: any = await resp.json().catch(() => ({}));
         ok = resp.ok && data?.ok === true;
         if (ok) {
-          const report = await sendDailyTelegramReport(getTodayStr());
+          const requestedDate = String(req.body?.reportDate || '').trim();
+          const reportDate = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? requestedDate : getTodayStr();
+          const report = await sendDailyTelegramReport(reportDate);
           ok = report.ok;
           message = report.ok
-            ? `Đã gửi báo cáo thử qua Telegram · Bot: @${data?.result?.username || data?.result?.first_name || 'đã xác thực'}.`
+            ? `Đã gửi báo cáo thử ngày ${reportDate} qua Telegram · Bot: @${data?.result?.username || data?.result?.first_name || 'đã xác thực'}.`
             : `Bot hợp lệ nhưng gửi báo cáo thử thất bại: ${report.error}`;
         } else {
           message = data?.description || `Telegram trả về HTTP ${resp.status}.`;
