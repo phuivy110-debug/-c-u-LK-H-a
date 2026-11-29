@@ -30,7 +30,9 @@ import {
   saveCoupon,
   deleteCoupon,
   loadConnectorConfigs,
+  loadAnalyticsStore,
   loadOrders,
+  saveAnalyticsStore,
   saveConnectorConfigs,
   saveOrders,
 } from './persistence';
@@ -192,16 +194,24 @@ export function createApiApp(): express.Express {
   };
 
   const analyticsData: AnalyticsData = loadAnalyticsData();
+  let analyticsHydrated = false;
+  const hydrateAnalyticsData = async () => {
+    if (analyticsHydrated) return;
+    const durable = await loadAnalyticsStore(resolveReadPath('analytics_store.json'));
+    if (durable && typeof durable.totalPageViews === 'number') Object.assign(analyticsData, durable);
+    analyticsHydrated = true;
+  };
 
-  const saveAnalyticsData = () => {
+  const saveAnalyticsData = async () => {
     try {
-      fs.writeFileSync(resolveWritePath('analytics_store.json'), JSON.stringify(analyticsData, null, 2), 'utf-8');
+      await saveAnalyticsStore(resolveWritePath('analytics_store.json'), analyticsData);
     } catch (e) {
-      console.warn('Failed to save analytics_store.json:', e);
+      console.warn('Failed to save analytics_store:', e);
     }
   };
 
-  const checkDateReset = () => {
+  const checkDateReset = async () => {
+    await hydrateAnalyticsData();
     const todayStr = getTodayStr();
     if (todayStr !== analyticsData.lastDateStr) {
       analyticsData.weeklyTrafficMap[analyticsData.lastDateStr] = analyticsData.todayPageViews;
@@ -211,7 +221,7 @@ export function createApiApp(): express.Express {
       for (let i = 0; i < 24; i++) {
         analyticsData.hourlyMap[i] = 0;
       }
-      saveAnalyticsData();
+      await saveAnalyticsData();
     }
   };
 
@@ -222,9 +232,9 @@ export function createApiApp(): express.Express {
     }
   };
 
-  app.post('/api/analytics/ping', (req, res) => {
+  app.post('/api/analytics/ping', async (req, res) => {
     try {
-      checkDateReset();
+      await checkDateReset();
       cleanStaleSessions();
 
       const { clientId, isNewView, isMobile, action } = req.body || {};
@@ -255,15 +265,16 @@ export function createApiApp(): express.Express {
         dataChanged = true;
       }
 
-      if (dataChanged) saveAnalyticsData();
+      if (dataChanged) await saveAnalyticsData();
       return res.json({ success: true, onlineCount: activeSessions.size });
     } catch (err: any) {
       return res.status(500).json({ error: err.message });
     }
   });
 
-  app.post('/api/analytics/commerce', (req, res) => {
+  app.post('/api/analytics/commerce', async (req, res) => {
     try {
+      await hydrateAnalyticsData();
       const eventName = String(req.body?.eventName || '').trim().toLowerCase();
       const allowedEvents = new Set(['view_item', 'select_item', 'add_to_cart', 'begin_checkout', 'purchase', 'search', 'affiliate_click']);
       if (!allowedEvents.has(eventName)) return res.status(400).json({ error: 'Sự kiện thương mại không hợp lệ.' });
@@ -278,16 +289,16 @@ export function createApiApp(): express.Express {
         current.count += Math.max(1, Number(item.quantity) || 1);
         analyticsData.dailyTopProducts[dateKey][productKey] = current;
       }
-      saveAnalyticsData();
+      await saveAnalyticsData();
       return res.json({ success: true });
     } catch (err: any) {
       return res.status(500).json({ error: err.message || 'Không thể ghi nhận sự kiện.' });
     }
   });
 
-  app.get('/api/analytics/stats', (_req, res) => {
+  app.get('/api/analytics/stats', async (_req, res) => {
     try {
-      checkDateReset();
+      await checkDateReset();
       cleanStaleSessions();
 
       const rawOnline = activeSessions.size;
@@ -1024,6 +1035,7 @@ export function createApiApp(): express.Express {
   }).format(date);
 
   const sendDailyTelegramReport = async (dateKey: string) => {
+    await hydrateAnalyticsData();
     const events = analyticsData.dailyEvents[dateKey] || {};
     const topProducts = Object.values(analyticsData.dailyTopProducts[dateKey] || {})
       .sort((a, b) => b.count - a.count).slice(0, 5);
@@ -1068,7 +1080,7 @@ export function createApiApp(): express.Express {
     const result = await sendDailyTelegramReport(dateKey);
     if (!result.ok) return res.status(502).json({ success: false, error: result.error });
     analyticsData.dailyReportSent[dateKey] = new Date().toISOString();
-    saveAnalyticsData();
+    await saveAnalyticsData();
     return res.json({ success: true, date: dateKey, sentAt: analyticsData.dailyReportSent[dateKey] });
   });
 
