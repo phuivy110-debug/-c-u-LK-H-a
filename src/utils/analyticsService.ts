@@ -54,7 +54,7 @@ export const trackPageView = (path: string) => {
   const payload = JSON.stringify({ clientId, isNewView: true, isMobile: window.matchMedia?.('(max-width: 768px)').matches, path });
   try {
     if (navigator.sendBeacon) navigator.sendBeacon('/api/analytics/ping', new Blob([payload], { type: 'application/json' }));
-    else void fetch('/api/analytics/ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true });
+    else void fetch('/api/analytics/ping', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true }).catch(() => {});
   } catch { /* analytics must never block navigation */ }
 
   sendToGoogleAnalytics('event', 'page_view', {
@@ -79,7 +79,7 @@ export const trackCommerceEvent = (
     const payload = JSON.stringify({ eventName, item });
     try {
       if (navigator.sendBeacon) navigator.sendBeacon('/api/analytics/commerce', new Blob([payload], { type: 'application/json' }));
-      else void fetch('/api/analytics/commerce', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true });
+      else void fetch('/api/analytics/commerce', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true }).catch(() => {});
     } catch { /* analytics must never block checkout */ }
   }
 };
@@ -106,7 +106,7 @@ export const trackAffiliateClick = (
     const payload = JSON.stringify({ eventName: 'affiliate_click', item: { item_id: productId || platform, item_name: productName || platform, quantity: 1 } });
     try {
       if (navigator.sendBeacon) navigator.sendBeacon('/api/analytics/commerce', new Blob([payload], { type: 'application/json' }));
-      else void fetch('/api/analytics/commerce', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true });
+      else void fetch('/api/analytics/commerce', { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: payload, keepalive: true }).catch(() => {});
     } catch { /* analytics must never block marketplace navigation */ }
   }
 };
