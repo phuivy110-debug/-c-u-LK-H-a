@@ -23,6 +23,7 @@ import {
   STORE_NAME,
 } from '../utils/site';
 import type { CartItem, Product } from '../types';
+import { getGa4DailyReport } from './ga4';
 import { DEFAULT_COUPONS, getActiveManagedCoupons, type ManagedCoupon } from '../data/coupons';
 import {
   getPersistenceHealth,
@@ -1036,6 +1037,12 @@ export function createApiApp(): express.Express {
 
   const sendDailyTelegramReport = async (dateKey: string) => {
     await hydrateAnalyticsData();
+    let ga4: Awaited<ReturnType<typeof getGa4DailyReport>> = null;
+    try {
+      ga4 = await getGa4DailyReport(dateKey);
+    } catch (error) {
+      console.warn('GA4 report unavailable:', error);
+    }
     const events = analyticsData.dailyEvents[dateKey] || {};
     const topProducts = Object.values(analyticsData.dailyTopProducts[dateKey] || {})
       .sort((a, b) => b.count - a.count).slice(0, 5);
@@ -1049,6 +1056,15 @@ export function createApiApp(): express.Express {
       `📊 <b>BÁO CÁO WEBSITE LK HÒA</b>`,
       `<b>${getVietnamDateLabel(new Date(`${dateKey}T12:00:00+07:00`))}</b>`,
       '',
+      ...(ga4 ? [
+        '<b>GA4 chính thức:</b>',
+        `👤 Người dùng hoạt động: <b>${ga4.activeUsers}</b>`,
+        `🧭 Phiên truy cập: <b>${ga4.sessions}</b>`,
+        `📄 Lượt xem trang: <b>${ga4.screenPageViews}</b>`,
+        `⚡ Sự kiện: <b>${ga4.eventCount}</b>`,
+        `💰 Doanh thu GA4: <b>${ga4.totalRevenue.toLocaleString('vi-VN')}đ</b>`,
+        '',
+      ] : []),
       `👀 Lượt truy cập: <b>${analyticsData.dailyPageViews[dateKey] || 0}</b>`,
       `🛍️ Xem sản phẩm: <b>${events.view_item || 0}</b>`,
       `➕ Thêm vào giỏ: <b>${events.add_to_cart || 0}</b>`,
