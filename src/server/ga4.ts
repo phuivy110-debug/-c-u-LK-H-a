@@ -27,7 +27,14 @@ function getAuthClient() {
     token_url: 'https://sts.googleapis.com/v1/token',
     service_account_impersonation_url: `https://iamcredentials.googleapis.com/v1/projects/-/serviceAccounts/${serviceAccount}:generateAccessToken`,
     subject_token_supplier: {
-      getSubjectToken: async () => getVercelOidcToken(),
+      // Cron invocations do not always have a request-scoped OIDC token. Pin
+      // the token lookup to this project/team so the helper can refresh/read
+      // the Vercel OIDC token from the function environment reliably.
+      getSubjectToken: async () => getVercelOidcToken({
+        project: env('VERCEL_PROJECT_ID') || 'prj_9621IlFC3wb5UctrtAE58tZAKjum',
+        team: env('VERCEL_TEAM_SLUG') || 'phuivy110-5354s-projects',
+        expirationBufferMs: 5 * 60 * 1000,
+      }),
     },
   });
 }
@@ -35,7 +42,8 @@ function getAuthClient() {
 export async function getGa4DailyReport(dateKey: string): Promise<Ga4DailyReport | null> {
   const propertyId = env('GA4_PROPERTY_ID');
   const authClient = getAuthClient();
-  if (!propertyId || !authClient) return null;
+  if (!propertyId) throw new Error('GA4_PROPERTY_ID chưa được cấu hình trên Production.');
+  if (!authClient) throw new Error('Thiếu biến môi trường WIF cho GA4 trên Production.');
 
   const response = await authClient.request<{
     rows?: Array<{ metricValues?: Array<{ value?: string }> }>;
