@@ -768,7 +768,7 @@ const RAW_FALLBACK_PRODUCTS: Product[] = [
     "shopeeUrl": "https://s.shopee.vn/2qVZSTjwGs",
     "tiktokUrl": "https://vt.tiktok.com/ZS9kJHJuDnoUp-AeYDB/",
     "tiktokLinkStatus": "verified-product",
-    "imageUrl": "https://down-vn.img.susercontent.com/file/vn-11134207-7qukw-lflwx9dfk9l045",
+    "imageUrl": "https://cf.shopee.vn/file/vn-11134207-7qukw-lflwx9dfk9l045",
     "originalPrice": 100000,
     "referencePrice": 79000,
     "salePrice": 79000,
