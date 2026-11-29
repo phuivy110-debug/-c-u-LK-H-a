@@ -1038,10 +1038,12 @@ export function createApiApp(): express.Express {
   const sendDailyTelegramReport = async (dateKey: string) => {
     await hydrateAnalyticsData();
     let ga4: Awaited<ReturnType<typeof getGa4DailyReport>> = null;
+    let ga4Error = '';
     try {
       ga4 = await getGa4DailyReport(dateKey);
     } catch (error) {
-      console.warn('GA4 report unavailable:', error);
+      ga4Error = error instanceof Error ? error.message : 'Không xác định';
+      console.error('GA4 report unavailable:', ga4Error);
     }
     const events = analyticsData.dailyEvents[dateKey] || {};
     const topProducts = Object.values(analyticsData.dailyTopProducts[dateKey] || {})
@@ -1065,6 +1067,7 @@ export function createApiApp(): express.Express {
         `💰 Doanh thu GA4: <b>${ga4.totalRevenue.toLocaleString('vi-VN')}đ</b>`,
         '',
       ] : []),
+      ...(ga4Error ? [`⚠️ GA4 chưa đọc được: <i>${ga4Error.replace(/[<>&]/g, '')}</i>`, ''] : []),
       `👀 Lượt truy cập: <b>${analyticsData.dailyPageViews[dateKey] || 0}</b>`,
       `🛍️ Xem sản phẩm: <b>${events.view_item || 0}</b>`,
       `➕ Thêm vào giỏ: <b>${events.add_to_cart || 0}</b>`,
