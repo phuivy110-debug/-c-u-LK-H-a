@@ -23,10 +23,17 @@ import {
   STORE_NAME,
 } from '../utils/site';
 import type { CartItem, Product } from '../types';
+import { getGa4DailyReport } from './ga4';
+import { DEFAULT_COUPONS, getActiveManagedCoupons, type ManagedCoupon } from '../data/coupons';
 import {
   getPersistenceHealth,
+  loadCoupons,
+  saveCoupon,
+  deleteCoupon,
   loadConnectorConfigs,
+  loadAnalyticsStore,
   loadOrders,
+  saveAnalyticsStore,
   saveConnectorConfigs,
   saveOrders,
 } from './persistence';
@@ -135,10 +142,16 @@ export function createApiApp(): express.Express {
     lastDateStr: string;
     hourlyMap: Record<number, number>;
     weeklyTrafficMap: Record<string, number>;
+    dailyPageViews: Record<string, number>;
+    dailyEvents: Record<string, Record<string, number>>;
+    dailyTopProducts: Record<string, Record<string, { name: string; count: number }>>;
+    dailyReportSent: Record<string, string>;
     recentActivities: Array<{ id: string; time: string; location: string; action: string }>;
   }
 
-  const getTodayStr = () => new Date().toISOString().split('T')[0];
+  const getTodayStr = (date = new Date()) => new Intl.DateTimeFormat('en-CA', {
+    timeZone: 'Asia/Ho_Chi_Minh', year: 'numeric', month: '2-digit', day: '2-digit',
+  }).format(date);
 
   const loadAnalyticsData = (): AnalyticsData => {
     try {
@@ -149,6 +162,10 @@ export function createApiApp(): express.Express {
           if (!parsed.recentActivities || parsed.recentActivities.length === 0) {
             parsed.recentActivities = [...defaultSampleActivities];
           }
+          parsed.dailyPageViews = parsed.dailyPageViews || {};
+          parsed.dailyEvents = parsed.dailyEvents || {};
+          parsed.dailyTopProducts = parsed.dailyTopProducts || {};
+          parsed.dailyReportSent = parsed.dailyReportSent || {};
           return parsed;
         }
       }
@@ -169,21 +186,33 @@ export function createApiApp(): express.Express {
       lastDateStr: todayStr,
       hourlyMap: initialHourly,
       weeklyTrafficMap: {},
+      dailyPageViews: {},
+      dailyEvents: {},
+      dailyTopProducts: {},
+      dailyReportSent: {},
       recentActivities: [...defaultSampleActivities],
     };
   };
 
   const analyticsData: AnalyticsData = loadAnalyticsData();
+  let analyticsHydrated = false;
+  const hydrateAnalyticsData = async () => {
+    if (analyticsHydrated) return;
+    const durable = await loadAnalyticsStore(resolveReadPath('analytics_store.json'));
+    if (durable && typeof durable.totalPageViews === 'number') Object.assign(analyticsData, durable);
+    analyticsHydrated = true;
+  };
 
-  const saveAnalyticsData = () => {
+  const saveAnalyticsData = async () => {
     try {
-      fs.writeFileSync(resolveWritePath('analytics_store.json'), JSON.stringify(analyticsData, null, 2), 'utf-8');
+      await saveAnalyticsStore(resolveWritePath('analytics_store.json'), analyticsData);
     } catch (e) {
-      console.warn('Failed to save analytics_store.json:', e);
+      console.warn('Failed to save analytics_store:', e);
     }
   };
 
-  const checkDateReset = () => {
+  const checkDateReset = async () => {
+    await hydrateAnalyticsData();
     const todayStr = getTodayStr();
     if (todayStr !== analyticsData.lastDateStr) {
       analyticsData.weeklyTrafficMap[analyticsData.lastDateStr] = analyticsData.todayPageViews;
@@ -193,7 +222,7 @@ export function createApiApp(): express.Express {
       for (let i = 0; i < 24; i++) {
         analyticsData.hourlyMap[i] = 0;
       }
-      saveAnalyticsData();
+      await saveAnalyticsData();
     }
   };
 
@@ -204,9 +233,9 @@ export function createApiApp(): express.Express {
     }
   };
 
-  app.post('/api/analytics/ping', (req, res) => {
+  app.post('/api/analytics/ping', async (req, res) => {
     try {
-      checkDateReset();
+      await checkDateReset();
       cleanStaleSessions();
 
       const { clientId, isNewView, isMobile, action } = req.body || {};
@@ -218,6 +247,7 @@ export function createApiApp(): express.Express {
       if (isNewView) {
         analyticsData.totalPageViews++;
         analyticsData.todayPageViews++;
+        analyticsData.dailyPageViews[getTodayStr()] = (analyticsData.dailyPageViews[getTodayStr()] || 0) + 1;
         const hour = new Date().getHours();
         analyticsData.hourlyMap[hour] = (analyticsData.hourlyMap[hour] || 0) + 1;
         if (isMobile) analyticsData.mobileCount++;
@@ -236,16 +266,40 @@ export function createApiApp(): express.Express {
         dataChanged = true;
       }
 
-      if (dataChanged) saveAnalyticsData();
+      if (dataChanged) await saveAnalyticsData();
       return res.json({ success: true, onlineCount: activeSessions.size });
     } catch (err: any) {
       return res.status(500).json({ error: err.message });
     }
   });
 
-  app.get('/api/analytics/stats', (_req, res) => {
+  app.post('/api/analytics/commerce', async (req, res) => {
     try {
-      checkDateReset();
+      await hydrateAnalyticsData();
+      const eventName = String(req.body?.eventName || '').trim().toLowerCase();
+      const allowedEvents = new Set(['view_item', 'select_item', 'add_to_cart', 'begin_checkout', 'purchase', 'search', 'affiliate_click']);
+      if (!allowedEvents.has(eventName)) return res.status(400).json({ error: 'Sự kiện thương mại không hợp lệ.' });
+      const dateKey = getTodayStr();
+      analyticsData.dailyEvents[dateKey] = analyticsData.dailyEvents[dateKey] || {};
+      analyticsData.dailyEvents[dateKey][eventName] = (analyticsData.dailyEvents[dateKey][eventName] || 0) + 1;
+      const item = req.body?.item;
+      if (item?.item_id || item?.item_name) {
+        const productKey = String(item.item_id || item.item_name).slice(0, 120);
+        analyticsData.dailyTopProducts[dateKey] = analyticsData.dailyTopProducts[dateKey] || {};
+        const current = analyticsData.dailyTopProducts[dateKey][productKey] || { name: String(item.item_name || productKey).slice(0, 120), count: 0 };
+        current.count += Math.max(1, Number(item.quantity) || 1);
+        analyticsData.dailyTopProducts[dateKey][productKey] = current;
+      }
+      await saveAnalyticsData();
+      return res.json({ success: true });
+    } catch (err: any) {
+      return res.status(500).json({ error: err.message || 'Không thể ghi nhận sự kiện.' });
+    }
+  });
+
+  app.get('/api/analytics/stats', async (_req, res) => {
+    try {
+      await checkDateReset();
       cleanStaleSessions();
 
       const rawOnline = activeSessions.size;
@@ -475,6 +529,59 @@ export function createApiApp(): express.Express {
     });
   });
 
+  const loadManagedCoupons = async (): Promise<ManagedCoupon[]> => {
+    const stored = await loadCoupons();
+    const byCode = new Map(DEFAULT_COUPONS.map((coupon) => [coupon.code, coupon]));
+    for (const coupon of stored) {
+      if (coupon?.code) byCode.set(String(coupon.code).toUpperCase(), coupon as ManagedCoupon);
+    }
+    return [...byCode.values()];
+  };
+
+  app.get('/api/coupons/active', async (_req, res) => {
+    try {
+      const coupons = await loadManagedCoupons();
+      return res.json({ coupons: getActiveManagedCoupons(new Date(), coupons) });
+    } catch (err: any) {
+      return res.status(500).json({ error: err?.message || 'Không thể tải mã giảm giá.' });
+    }
+  });
+
+  app.get('/api/admin/coupons', requireAdmin, async (_req, res) => {
+    try { return res.json({ coupons: await loadManagedCoupons() }); }
+    catch (err: any) { return res.status(500).json({ error: err?.message || 'Không thể tải danh sách mã.' }); }
+  });
+
+  app.put('/api/admin/coupons/:code', requireAdmin, async (req, res) => {
+    try {
+      const code = String(req.params.code || '').trim().toUpperCase();
+      const body = req.body || {};
+      if (!/^[A-Z0-9_-]{4,32}$/.test(code)) return res.status(400).json({ error: 'Tên mã không hợp lệ.' });
+      const coupon: ManagedCoupon = {
+        code,
+        title: String(body.title || code).trim().slice(0, 80),
+        description: String(body.description || '').trim().slice(0, 180),
+        discountType: ['fixed', 'percent', 'free_shipping'].includes(body.discountType) ? body.discountType : 'fixed',
+        discountValue: Math.max(0, Number(body.discountValue) || 0),
+        minSpend: Math.max(0, Number(body.minSpend) || 0),
+        maxDiscount: body.maxDiscount ? Math.max(0, Number(body.maxDiscount) || 0) : undefined,
+        startsAt: String(body.startsAt || '').trim(),
+        endsAt: String(body.endsAt || '').trim(),
+        enabled: body.enabled !== false,
+        campaign: String(body.campaign || 'Website').trim().slice(0, 100),
+        channel: ['website', 'shopee', 'all'].includes(body.channel) ? body.channel : 'website',
+      };
+      if (!coupon.startsAt || !coupon.endsAt || Date.parse(coupon.endsAt) <= Date.parse(coupon.startsAt)) return res.status(400).json({ error: 'Thời gian hiệu lực không hợp lệ.' });
+      await saveCoupon(coupon);
+      return res.json({ success: true, coupon });
+    } catch (err: any) { return res.status(500).json({ error: err?.message || 'Không thể lưu mã.' }); }
+  });
+
+  app.delete('/api/admin/coupons/:code', requireAdmin, async (req, res) => {
+    try { await deleteCoupon(String(req.params.code || '').trim().toUpperCase()); return res.json({ success: true }); }
+    catch (err: any) { return res.status(500).json({ error: err?.message || 'Không thể xóa mã.' }); }
+  });
+
   app.get('/api/admin/storage-status', requireAdmin, async (_req, res) => {
     try {
       res.setHeader('Cache-Control', 'no-store');
@@ -552,14 +659,15 @@ export function createApiApp(): express.Express {
   const saveOrdersStore = (orders: any[]) => saveOrders(ordersStorePath, orders);
 
   // Connector Gateway Config Store
-  type ConnectorProvider = 'pancake' | 'ghn' | 'ghtk' | 'viettelpost' | 'webhook';
-  const ALLOWED_CONNECTORS: ConnectorProvider[] = ['pancake', 'ghn', 'ghtk', 'viettelpost', 'webhook'];
+  type ConnectorProvider = 'pancake' | 'ghn' | 'ghtk' | 'viettelpost' | 'webhook' | 'telegram';
+  const ALLOWED_CONNECTORS: ConnectorProvider[] = ['pancake', 'ghn', 'ghtk', 'viettelpost', 'webhook', 'telegram'];
   const CONNECTOR_LABELS: Record<ConnectorProvider, string> = {
     pancake: 'Pancake POS',
     ghn: 'Giao Hàng Nhanh (GHN)',
     ghtk: 'Giao Hàng Tiết Kiệm (GHTK)',
     viettelpost: 'Viettel Post (VTP)',
     webhook: 'Webhook POS Mở Rộng (Sapo / KiotViet / n8n)',
+    telegram: 'Telegram báo đơn mới',
   };
 
   interface StoredConnectorConfig {
@@ -567,6 +675,7 @@ export function createApiApp(): express.Express {
     shopId?: string;
     warehouseId?: string;
     webhookUrl?: string;
+    chatId?: string;
     maskedToken?: string;
     encryptedToken?: string;
     lastTestedAt?: string;
@@ -684,6 +793,8 @@ export function createApiApp(): express.Express {
       envToken = (process.env.GHTK_TOKEN || '').trim();
     } else if (provider === 'viettelpost') {
       envToken = (process.env.VTP_TOKEN || '').trim();
+    } else if (provider === 'telegram') {
+      envToken = (process.env.TELEGRAM_BOT_TOKEN || '').trim();
     }
 
     let persistedToken = (runtimeConnectorTokens.get(provider) || '').trim();
@@ -697,6 +808,7 @@ export function createApiApp(): express.Express {
     const effectiveToken = envToken || persistedToken;
     const effectiveShopId = envShopId || (cfg.shopId || '').trim();
     const effectiveWebhookUrl = (cfg.webhookUrl || '').trim();
+    const effectiveChatId = (process.env.TELEGRAM_CHAT_ID || cfg.chatId || '').trim();
 
     let connected = false;
     if (provider === 'pancake' || provider === 'ghn') {
@@ -705,6 +817,8 @@ export function createApiApp(): express.Express {
       connected = Boolean(effectiveToken);
     } else if (provider === 'webhook') {
       connected = Boolean(effectiveWebhookUrl && isSafeExternalHttpsUrl(effectiveWebhookUrl).ok);
+    } else if (provider === 'telegram') {
+      connected = Boolean(effectiveToken && effectiveChatId);
     }
 
     const source: 'env' | 'admin-ui' | 'none' = envToken
@@ -719,6 +833,7 @@ export function createApiApp(): express.Express {
       shopId: effectiveShopId,
       warehouseId: (cfg.warehouseId || '').trim(),
       webhookUrl: effectiveWebhookUrl,
+      chatId: effectiveChatId,
       autoSync: Boolean(cfg.autoSync),
       maskedToken: envToken
         ? maskSecretToken(envToken)
@@ -744,6 +859,7 @@ export function createApiApp(): express.Express {
       shopId: resolved.shopId || undefined,
       warehouseId: resolved.warehouseId || undefined,
       webhookUrl: resolved.webhookUrl || undefined,
+      chatId: resolved.chatId || undefined,
       maskedToken: resolved.maskedToken,
       lastTestedAt: resolved.lastTestedAt,
       lastTestOk: resolved.lastTestOk,
@@ -869,6 +985,115 @@ export function createApiApp(): express.Express {
       };
     }
   };
+
+  const formatTelegramOrderMessage = (order: any) => {
+    const items = (order.items || [])
+      .map((item: any) => `• ${String(item.name || 'Sản phẩm').slice(0, 80)} (${String(item.variantLabel || 'Tiêu chuẩn').slice(0, 60)}) × ${Math.max(1, Number(item.quantity) || 1)}`)
+      .join('\n');
+    const customer = order.customer || {};
+    const address = [customer.address, customer.ward, customer.district, customer.province].filter(Boolean).join(', ');
+    return [
+      '🛒 <b>ĐƠN HÀNG MỚI — ĐỒ CÂU LK HÒA</b>',
+      `Mã đơn: <b>${String(order.orderCode || '').replace(/[<>&]/g, '')}</b>`,
+      `Khách: ${String(customer.fullName || '').replace(/[<>&]/g, '')}`,
+      `Điện thoại: <a href="tel:${String(customer.phone || '').replace(/[^0-9+]/g, '')}">${String(customer.phone || '')}</a>`,
+      `Địa chỉ: ${String(address || '').replace(/[<>&]/g, '')}`,
+      '',
+      '<b>Sản phẩm:</b>', items || '• Không có sản phẩm',
+      '',
+      `Tạm tính: <b>${Math.round(order.subtotal || 0).toLocaleString('vi-VN')}đ</b>`,
+      `Phí ship: ${Math.round(order.shippingFee || 0).toLocaleString('vi-VN')}đ`,
+      `Tổng thu: <b>${Math.round(order.total || 0).toLocaleString('vi-VN')}đ</b>`,
+      `Thanh toán: ${order.paymentMethod === 'vietqr' ? 'VietQR' : 'COD'}`,
+      `Giao dự kiến: ${String(order.estimatedDelivery || '')}`,
+    ].join('\n');
+  };
+
+  const sendTelegramMessageInternal = async (text: string, timeoutMs = 4500) => {
+    const creds = resolveConnectorCredentials('telegram');
+    if (!creds.token || !creds.chatId) return { ok: false as const, error: 'Chưa cấu hình Telegram Bot Token và Chat ID.' };
+    try {
+      const resp = await fetch(`https://api.telegram.org/bot${encodeURIComponent(creds.token)}/sendMessage`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ chat_id: creds.chatId, text, parse_mode: 'HTML', disable_web_page_preview: true }),
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      const data: any = await resp.json().catch(() => ({}));
+      if (!resp.ok || data?.ok !== true) return { ok: false as const, error: data?.description || `Telegram trả về HTTP ${resp.status}` };
+      return { ok: true as const };
+    } catch (err: any) {
+      return { ok: false as const, error: `Lỗi gửi Telegram: ${err?.message || 'Timeout'}` };
+    }
+  };
+
+  const pushOrderToTelegramInternal = async (order: any, timeoutMs = 4500) => {
+    return sendTelegramMessageInternal(formatTelegramOrderMessage(order), timeoutMs);
+  };
+
+  const getVietnamDateLabel = (date = new Date()) => new Intl.DateTimeFormat('vi-VN', {
+    timeZone: 'Asia/Ho_Chi_Minh', dateStyle: 'full',
+  }).format(date);
+
+  const sendDailyTelegramReport = async (dateKey: string) => {
+    await hydrateAnalyticsData();
+    let ga4: Awaited<ReturnType<typeof getGa4DailyReport>> = null;
+    let ga4Error = '';
+    try {
+      ga4 = await getGa4DailyReport(dateKey);
+    } catch (error) {
+      ga4Error = error instanceof Error ? error.message : 'Không xác định';
+      console.error('GA4 report unavailable:', ga4Error);
+    }
+    const events = analyticsData.dailyEvents[dateKey] || {};
+    const topProducts = Object.values(analyticsData.dailyTopProducts[dateKey] || {})
+      .sort((a, b) => b.count - a.count).slice(0, 5);
+    const orders = (await loadOrdersStore()).filter((order) => {
+      const orderDate = getTodayStr(new Date(order.createdAt));
+      return orderDate === dateKey;
+    });
+    const validOrders = orders.filter((order) => order.status !== 'cancelled');
+    const revenue = validOrders.reduce((sum, order) => sum + Math.round(Number(order.total) || 0), 0);
+    const dateLabel = dateKey.split('-').reverse().join('/');
+    const lines = [
+      `📊 <b>LK HÒA · BÁO CÁO GA4</b> · <b>${dateLabel}</b>`,
+      '',
+      ...(ga4 ? [
+        `👤 <b>${ga4.activeUsers}</b> người · 🧭 <b>${ga4.sessions}</b> phiên · 📄 <b>${ga4.screenPageViews}</b> lượt xem`,
+        `⚡ <b>${ga4.eventCount}</b> sự kiện · 💰 Doanh thu GA4: <b>${ga4.totalRevenue.toLocaleString('vi-VN')}đ</b>`,
+      ] : [`⚠️ GA4 chưa đọc được: <i>${ga4Error.replace(/[<>&]/g, '')}</i>`]),
+      '',
+      `🧾 Đơn website: <b>${validOrders.length}</b> · Doanh thu ghi nhận: <b>${revenue.toLocaleString('vi-VN')}đ</b>`,
+      ...(events.affiliate_click ? [`🔗 Affiliate: <b>${events.affiliate_click}</b> click`] : []),
+      ...(topProducts.length ? [
+        '',
+        '<b>Top sản phẩm:</b>',
+        ...topProducts.map((item) => `• ${item.name.replace(/[<>&]/g, '')}: ${item.count}`),
+      ] : []),
+      '',
+      'Nguồn: docaulkhoa.vn · Tự động 21:00',
+    ];
+    return sendTelegramMessageInternal(lines.join('\n'), 7000);
+  };
+
+  app.get('/api/cron/daily-report', async (req, res) => {
+    const configuredSecret = (process.env.CRON_SECRET || '').trim();
+    const providedSecret = String(req.headers.authorization || '').replace(/^Bearer\s+/i, '').trim();
+    if (!configuredSecret || providedSecret !== configuredSecret) return res.status(401).json({ error: 'Unauthorized cron request.' });
+    // Cron runs in a fresh serverless instance. Load the durable Neon connector config
+    // before resolving Telegram credentials; otherwise the report would silently see an
+    // empty in-memory cache even though the Admin UI shows Telegram as connected.
+    await hydrateConnectorsConfig(true);
+    const dateKey = getTodayStr();
+    if (analyticsData.dailyReportSent[dateKey] && req.query.force !== '1') {
+      return res.json({ success: true, alreadySent: true, date: dateKey });
+    }
+    const result = await sendDailyTelegramReport(dateKey);
+    if (!result.ok) return res.status(502).json({ success: false, error: result.error });
+    analyticsData.dailyReportSent[dateKey] = new Date().toISOString();
+    await saveAnalyticsData();
+    return res.json({ success: true, date: dateKey, sentAt: analyticsData.dailyReportSent[dateKey] });
+  });
 
   const signAgentOrderStatusToken = (orderCode: string): string => {
     return crypto
@@ -1022,7 +1247,7 @@ export function createApiApp(): express.Express {
     }
 
     const couponInput = String(params.couponCode || '').trim().toUpperCase();
-    const totals = calculateCheckoutTotals(itemRes.items, couponInput);
+    const totals = calculateCheckoutTotals(itemRes.items, couponInput, await loadManagedCoupons());
     const orderCode =
       typeof params.orderCode === 'string' && /^[A-Z0-9-]{5,24}$/.test(params.orderCode.trim())
         ? params.orderCode.trim()
@@ -1068,6 +1293,7 @@ export function createApiApp(): express.Express {
     await hydrateConnectorsConfig();
     const pancakeCreds = resolveConnectorCredentials('pancake');
     const webhookCreds = resolveConnectorCredentials('webhook');
+    const telegramCreds = resolveConnectorCredentials('telegram');
 
     const syncTasks: Promise<void>[] = [];
     let syncedUpdates: Record<string, any> = {};
@@ -1107,6 +1333,18 @@ export function createApiApp(): express.Express {
               webhookSyncError: wRes.error,
             };
           }
+        })
+      );
+    }
+
+    if (telegramCreds.connected && telegramCreds.autoSync) {
+      syncTasks.push(
+        pushOrderToTelegramInternal(record, 4500).then((tRes) => {
+          syncedUpdates = {
+            ...syncedUpdates,
+            telegramSyncedAt: tRes.ok ? new Date().toISOString() : undefined,
+            telegramSyncError: tRes.ok ? undefined : tRes.error,
+          };
         })
       );
     }
@@ -1234,7 +1472,7 @@ export function createApiApp(): express.Express {
       if (!ALLOWED_CONNECTORS.includes(provider)) return res.status(400).json({ error: 'Cổng kết nối không hợp lệ.' });
 
       await hydrateConnectorsConfig();
-      const { token, shopId, warehouseId, webhookUrl, autoSync } = req.body || {};
+      const { token, shopId, warehouseId, webhookUrl, chatId, autoSync } = req.body || {};
       const allCfg = loadConnectorsConfig();
       const prevCfg = allCfg[provider] || {};
 
@@ -1256,6 +1494,10 @@ export function createApiApp(): express.Express {
           provider === 'webhook' && typeof webhookUrl === 'string'
             ? webhookUrl.trim().slice(0, 300)
             : prevCfg.webhookUrl,
+        chatId:
+          provider === 'telegram' && typeof chatId === 'string'
+            ? chatId.trim().slice(0, 120)
+            : prevCfg.chatId,
         maskedToken: cleanToken ? maskSecretToken(cleanToken) : prevCfg.maskedToken,
         encryptedToken: cleanToken ? encryptConnectorToken(cleanToken) : prevCfg.encryptedToken,
       };
@@ -1367,6 +1609,22 @@ export function createApiApp(): express.Express {
         });
         ok = resp.ok;
         message = ok ? `Ping Webhook thành công (HTTP ${resp.status}).` : `Webhook trả về HTTP ${resp.status}.`;
+      } else if (provider === 'telegram') {
+        if (!creds.token || !creds.chatId) return res.status(400).json({ error: 'Vui lòng nhập Telegram Bot Token và Chat ID trước khi kiểm tra.' });
+        const resp = await fetch(`https://api.telegram.org/bot${encodeURIComponent(creds.token)}/getMe`, { signal: AbortSignal.timeout(8000) });
+        const data: any = await resp.json().catch(() => ({}));
+        ok = resp.ok && data?.ok === true;
+        if (ok) {
+          const requestedDate = String(req.body?.reportDate || '').trim();
+          const reportDate = /^\d{4}-\d{2}-\d{2}$/.test(requestedDate) ? requestedDate : getTodayStr();
+          const report = await sendDailyTelegramReport(reportDate);
+          ok = report.ok;
+          message = report.ok
+            ? `Đã gửi báo cáo thử ngày ${reportDate} qua Telegram · Bot: @${data?.result?.username || data?.result?.first_name || 'đã xác thực'}.`
+            : `Bot hợp lệ nhưng gửi báo cáo thử thất bại: ${report.error}`;
+        } else {
+          message = data?.description || `Telegram trả về HTTP ${resp.status}.`;
+        }
       }
 
       const allCfg = loadConnectorsConfig();
@@ -2186,7 +2444,7 @@ export function createApiApp(): express.Express {
     }
   });
 
-  app.post('/api/agent/quote', (req, res) => {
+  app.post('/api/agent/quote', async (req, res) => {
     try {
       const { items, couponCode = '', province = 'Nghệ An' } = req.body || {};
       if (!Array.isArray(items) || items.length === 0) {
@@ -2197,7 +2455,10 @@ export function createApiApp(): express.Express {
         return res.status(400).json({ error: resolved.error });
       }
       const cleanCoupon = String(couponCode || '').trim().toUpperCase();
-      const totals = calculateCheckoutTotals(resolved.items, cleanCoupon);
+      // Quote must use the same managed coupon set as checkout. Otherwise an
+      // admin-created campaign can appear on the homepage but be ignored by
+      // B2A agents when they ask for a pre-checkout total.
+      const totals = calculateCheckoutTotals(resolved.items, cleanCoupon, await loadManagedCoupons());
       return res.json({
         success: true,
         currency: 'VND',
