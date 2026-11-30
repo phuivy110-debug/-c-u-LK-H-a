@@ -42,12 +42,48 @@ async function ensureSchema(): Promise<void> {
           updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
         )
       `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS lkhoa_coupons (
+          code TEXT PRIMARY KEY,
+          coupon_data JSONB NOT NULL,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
+      await sql`
+        CREATE TABLE IF NOT EXISTS lkhoa_analytics_store (
+          store_id INTEGER PRIMARY KEY,
+          data JSONB NOT NULL,
+          updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+        )
+      `;
     })().catch((error) => {
       schemaReady = null;
       throw error;
     });
   }
   await schemaReady;
+}
+
+export async function loadCoupons(): Promise<JsonRecord[]> {
+  const sql = getSql();
+  if (!sql) return [];
+  await ensureSchema();
+  const rows = await sql`SELECT coupon_data FROM lkhoa_coupons ORDER BY code` as unknown as Array<{ coupon_data: JsonRecord }>;
+  return rows.map((row: any) => row.coupon_data).filter(Boolean);
+}
+
+export async function saveCoupon(coupon: JsonRecord): Promise<void> {
+  const sql = getSql();
+  if (!sql) return;
+  await ensureSchema();
+  await sql`INSERT INTO lkhoa_coupons (code, coupon_data, updated_at) VALUES (${String(coupon.code)}, ${JSON.stringify(coupon)}::jsonb, NOW()) ON CONFLICT (code) DO UPDATE SET coupon_data = EXCLUDED.coupon_data, updated_at = NOW()`;
+}
+
+export async function deleteCoupon(code: string): Promise<void> {
+  const sql = getSql();
+  if (!sql) return;
+  await ensureSchema();
+  await sql`DELETE FROM lkhoa_coupons WHERE code = ${code}`;
 }
 
 function requireDurableStorageOnServerless(): void {
@@ -150,6 +186,37 @@ export async function saveConnectorConfigs(localPath: string, configs: Record<st
 
   requireDurableStorageOnServerless();
   fs.writeFileSync(localPath, JSON.stringify(configs, null, 2), 'utf-8');
+}
+
+export async function loadAnalyticsStore(localPath: string): Promise<JsonRecord | null> {
+  const sql = getSql();
+  if (sql) {
+    await ensureSchema();
+    const rows = await sql`SELECT data FROM lkhoa_analytics_store WHERE store_id = 1 LIMIT 1` as unknown as Array<{ data: JsonRecord }>;
+    return rows[0]?.data || null;
+  }
+  try {
+    if (!fs.existsSync(localPath)) return null;
+    const parsed = JSON.parse(fs.readFileSync(localPath, 'utf-8'));
+    return parsed && typeof parsed === 'object' ? parsed : null;
+  } catch {
+    return null;
+  }
+}
+
+export async function saveAnalyticsStore(localPath: string, data: JsonRecord): Promise<void> {
+  const sql = getSql();
+  if (sql) {
+    await ensureSchema();
+    await sql`
+      INSERT INTO lkhoa_analytics_store (store_id, data, updated_at)
+      VALUES (1, ${JSON.stringify(data)}::jsonb, NOW())
+      ON CONFLICT (store_id) DO UPDATE SET data = EXCLUDED.data, updated_at = NOW()
+    `;
+    return;
+  }
+  requireDurableStorageOnServerless();
+  fs.writeFileSync(localPath, JSON.stringify(data, null, 2), 'utf-8');
 }
 
 export async function getPersistenceHealth(): Promise<{
