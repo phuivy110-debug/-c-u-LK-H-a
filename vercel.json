@@ -2,6 +2,12 @@
   "buildCommand": "npm run build",
   "outputDirectory": "dist",
   "framework": "vite",
+  "crons": [
+    {
+      "path": "/api/cron/daily-report",
+      "schedule": "0 14 * * *"
+    }
+  ],
   "functions": {
     "api/index.ts": {
       "includeFiles": "api/_published_sheet_fallback.csv"
@@ -10,6 +16,9 @@
       "includeFiles": "api/_published_sheet_fallback.csv"
     },
     "api/rss.ts": {
+      "includeFiles": "api/_published_sheet_fallback.csv"
+    },
+    "api/merchant-feed.ts": {
       "includeFiles": "api/_published_sheet_fallback.csv"
     }
   },
@@ -146,6 +155,10 @@
       "destination": "/api/index"
     },
     {
+      "source": "/api/coupons/:path*",
+      "destination": "/api/index"
+    },
+    {
       "source": "/api/orders",
       "destination": "/api/index"
     },
@@ -171,6 +184,14 @@
     },
     {
       "source": "/api/analytics/:path*",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/api/cron/daily-report",
+      "destination": "/api/index"
+    },
+    {
+      "source": "/api/cron/:path*",
       "destination": "/api/index"
     },
     {
@@ -214,6 +235,10 @@
       "destination": "/seo/rss.xml"
     },
     {
+      "source": "/merchant-feed.xml",
+      "destination": "/api/merchant-feed"
+    },
+    {
       "source": "/gio-hang",
       "destination": "/index.html"
     },
@@ -223,6 +248,10 @@
     },
     {
       "source": "/quan-ly-don-hang",
+      "destination": "/index.html"
+    },
+    {
+      "source": "/quan-ly-ma-giam-gia",
       "destination": "/index.html"
     }
   ],
