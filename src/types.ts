@@ -18,6 +18,12 @@ export interface ProductVariant {
   sku: string;
   stock?: number;
   weightLabel?: string;
+  optionValues?: string[];
+}
+
+export interface ProductVariantGroup {
+  name: string;
+  options: string[];
 }
 
 export interface ProductSpec {
@@ -58,6 +64,7 @@ export interface Product {
   rating?: number;
   reviewCount?: number;
   variants?: ProductVariant[];
+  variantGroups?: ProductVariantGroup[];
   specs?: ProductSpec[];
   riggingGuide?: string;
 
@@ -100,7 +107,7 @@ export interface OrderCustomerInfo {
 
 export type OrderStatus = 'pending' | 'confirmed' | 'packing' | 'shipping' | 'delivered' | 'cancelled';
 export type ShippingCarrierId = 'ghn' | 'ghtk' | 'viettelpost' | 'manual';
-export type ConnectorProviderId = 'pancake' | 'ghn' | 'ghtk' | 'viettelpost' | 'webhook';
+export type ConnectorProviderId = 'pancake' | 'ghn' | 'ghtk' | 'viettelpost' | 'webhook' | 'telegram';
 
 export interface ConnectorSummary {
   provider: ConnectorProviderId;
@@ -111,6 +118,7 @@ export interface ConnectorSummary {
   shopId?: string;
   warehouseId?: string;
   webhookUrl?: string;
+  chatId?: string;
   maskedToken?: string;
   lastTestedAt?: string;
   lastTestOk?: boolean;
@@ -140,6 +148,8 @@ export interface OrderRecord {
   pancakeSyncError?: string;
   webhookSyncedAt?: string;
   webhookSyncError?: string;
+  telegramSyncedAt?: string;
+  telegramSyncError?: string;
   channel?: 'web' | 'b2a-agent';
   agentName?: string;
   updatedAt?: string;
