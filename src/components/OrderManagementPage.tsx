@@ -34,6 +34,7 @@ import { OrderSummaryDashboard } from './OrderSummaryDashboard';
 const LOCAL_BROWSER_MODE_TOKEN = '__local_browser_mode__';
 
 const DEFAULT_CONNECTOR_SUMMARIES: ConnectorSummary[] = [
+  { provider: 'telegram', name: 'Telegram báo đơn mới', connected: false, source: 'none', autoSync: true },
   { provider: 'pancake', name: 'Pancake POS', connected: false, source: 'none', autoSync: true },
   { provider: 'ghn', name: 'Giao Hàng Nhanh (GHN)', connected: false, source: 'none', autoSync: false },
   { provider: 'ghtk', name: 'Giao Hàng Tiết Kiệm (GHTK)', connected: false, source: 'none', autoSync: false },
@@ -77,6 +78,7 @@ const CONNECTOR_META: Record<
     needsShopId?: boolean;
     needsWarehouseId?: boolean;
     needsWebhookUrl?: boolean;
+    needsChatId?: boolean;
     supportsAutoSync?: boolean;
     tokenLabel: string;
     tokenPlaceholder: string;
@@ -128,6 +130,16 @@ const CONNECTOR_META: Record<
     tokenLabel: 'Header X-Webhook-Secret (tùy chọn)',
     tokenPlaceholder: 'Nhập mã bí mật xác thực chữ ký (nếu có)...',
   },
+  telegram: {
+    badge: 'Thông báo thời gian thực',
+    subtitle: 'Nhận thông báo ngay trong Telegram mỗi khi website có đơn hàng mới.',
+    guide: 'Tạo bot bằng @BotFather, lấy Bot Token. Sau đó nhắn /start cho bot và nhập Chat ID của tài khoản hoặc nhóm nhận thông báo.',
+    envHint: 'TELEGRAM_BOT_TOKEN, TELEGRAM_CHAT_ID',
+    needsChatId: true,
+    supportsAutoSync: true,
+    tokenLabel: 'Telegram Bot Token',
+    tokenPlaceholder: '123456789:AA... (lấy từ @BotFather)',
+  },
 };
 
 export const OrderManagementPage: React.FC<OrderManagementPageProps> = ({ onNavigate }) => {
@@ -164,6 +176,7 @@ export const OrderManagementPage: React.FC<OrderManagementPageProps> = ({ onNavi
   const [editingConnector, setEditingConnector] = useState<ConnectorProviderId | null>(null);
   const [cfgToken, setCfgToken] = useState('');
   const [cfgShopId, setCfgShopId] = useState('');
+  const [cfgChatId, setCfgChatId] = useState('');
   const [cfgWarehouseId, setCfgWarehouseId] = useState('');
   const [cfgWebhookUrl, setCfgWebhookUrl] = useState('');
   const [cfgAutoSync, setCfgAutoSync] = useState(true);
@@ -522,6 +535,7 @@ export const OrderManagementPage: React.FC<OrderManagementPageProps> = ({ onNavi
     setEditingConnector(conn.provider);
     setCfgToken('');
     setCfgShopId(conn.shopId || '');
+    setCfgChatId(conn.chatId || '');
     setCfgWarehouseId(conn.warehouseId || '');
     setCfgWebhookUrl(conn.webhookUrl || '');
     setCfgAutoSync(conn.autoSync ?? true);
@@ -543,6 +557,7 @@ export const OrderManagementPage: React.FC<OrderManagementPageProps> = ({ onNavi
           token: cfgToken.trim() || undefined,
           shopId: cfgShopId.trim(),
           warehouseId: cfgWarehouseId.trim(),
+          chatId: cfgChatId.trim(),
           webhookUrl: cfgWebhookUrl.trim(),
           autoSync: cfgAutoSync,
         }),
@@ -568,14 +583,15 @@ export const OrderManagementPage: React.FC<OrderManagementPageProps> = ({ onNavi
     }
   };
 
-  const handleTestConnector = async (provider: ConnectorProviderId) => {
+  const handleTestConnector = async (provider: ConnectorProviderId, reportDate?: string) => {
     if (!adminToken || isLocalBrowserMode) return;
     setTestingProvider(provider);
     setFeedback(null);
     try {
       const res = await fetch(`/api/connectors/${provider}/test`, {
         method: 'POST',
-        headers: { Authorization: `Bearer ${adminToken}` },
+        headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+        body: reportDate ? JSON.stringify({ reportDate }) : undefined,
       });
       const data = await parseSafeJson(res);
       if (data?.connector) {
@@ -896,6 +912,24 @@ export const OrderManagementPage: React.FC<OrderManagementPageProps> = ({ onNavi
           </button>
         </div>
       )}
+
+      {/* Telegram quick setup: keep the most important alert channel visible without hunting through tabs. */}
+      <div className="rounded-2xl border border-sky-700/60 bg-sky-950/25 px-4 py-3.5 flex flex-col sm:flex-row sm:items-center justify-between gap-3">
+        <div className="flex items-start gap-3">
+          <Send className="w-5 h-5 text-sky-300 shrink-0 mt-0.5" />
+          <div>
+            <p className="text-sm font-black text-white">Telegram báo đơn mới</p>
+            <p className="text-xs text-sky-100/80 mt-0.5">Nhận thông báo ngay khi khách đặt đơn. Bấm cấu hình để nhập Bot Token và Chat ID.</p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={() => setActiveTab('shipping')}
+          className="min-h-10 px-4 py-2 rounded-xl bg-sky-500 hover:bg-sky-400 text-slate-950 text-xs font-black whitespace-nowrap cursor-pointer"
+        >
+          Mở cấu hình Telegram
+        </button>
+      </div>
 
       {/* Summary Dashboard with Recharts */}
       <OrderSummaryDashboard
@@ -1284,6 +1318,23 @@ export const OrderManagementPage: React.FC<OrderManagementPageProps> = ({ onNavi
                               <span>{isTesting ? 'Đang kiểm tra...' : 'Test kết nối'}</span>
                             </button>
 
+                            {conn.provider === 'telegram' && (
+                              <button
+                                type="button"
+                                disabled={isTesting}
+                                onClick={() => {
+                                  const yesterday = new Intl.DateTimeFormat('en-CA', {
+                                    timeZone: 'Asia/Ho_Chi_Minh',
+                                  }).format(new Date(Date.now() - 86400000));
+                                  handleTestConnector(conn.provider, yesterday);
+                                }}
+                                className="h-9 px-3 rounded-lg bg-sky-700 hover:bg-sky-600 text-white text-xs font-bold inline-flex items-center gap-1.5 cursor-pointer disabled:opacity-60"
+                              >
+                                <Send className="w-3.5 h-3.5" />
+                                <span>Gửi báo cáo hôm qua</span>
+                              </button>
+                            )}
+
                             {conn.source === 'admin-ui' && (
                               <button
                                 type="button"
@@ -1385,6 +1436,20 @@ export const OrderManagementPage: React.FC<OrderManagementPageProps> = ({ onNavi
                     value={cfgShopId}
                     onChange={(e) => setCfgShopId(e.target.value)}
                     placeholder="Ví dụ: 123456"
+                    className="w-full h-11 px-3 rounded-xl bg-[#0F172A] border border-slate-700 text-xs text-white font-mono-tabular focus:border-[#FACC15] focus:outline-none"
+                  />
+                </div>
+              )}
+
+              {editingMeta.needsChatId && (
+                <div>
+                  <label className="block font-bold text-slate-300 mb-1.5">Telegram Chat ID</label>
+                  <input
+                    type="text"
+                    required
+                    value={cfgChatId}
+                    onChange={(e) => setCfgChatId(e.target.value)}
+                    placeholder="Ví dụ: 123456789 hoặc -100... cho group"
                     className="w-full h-11 px-3 rounded-xl bg-[#0F172A] border border-slate-700 text-xs text-white font-mono-tabular focus:border-[#FACC15] focus:outline-none"
                   />
                 </div>
