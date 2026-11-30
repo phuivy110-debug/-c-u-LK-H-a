@@ -1,5 +1,7 @@
 import { DOCAULKHOA_SOURCE_PRODUCTS } from '../data/docaulkhoaSourceData';
-import type { Product } from '../types';
+import { MECUABIN_SHOPEE_LINKS } from '../data/mecuabinShopeeLinks';
+import { SHOPEE_VARIANT_SNAPSHOT } from '../data/shopeeVariantSnapshot';
+import type { Product, ProductSpec } from '../types';
 
 // Only map listings that identify the same physical product with high confidence.
 // Similar-looking products are intentionally left unmapped to avoid incorrect
@@ -69,13 +71,59 @@ export const SOURCE_PRODUCT_SLUG_BY_CATALOG_SLUG: Record<string, string> = {
 function normalizeSourceDescription(description: string): string {
   return description
     .replaceAll('docaulkhoa.com', 'docaulkhoa.vn')
-    .replace(/an toàn tuyệt đối/gi, 'an toàn hơn');
+    .replace(/kỷ lục chinh phục cá mập 400kg/giu, 'thông tin quảng bá về khả năng sử dụng trong điều kiện đặc biệt')
+    .replace(/Với phiên bản đặc biệt XXHS,[^\n]*400kg[^\n]*/giu, 'Thông tin quảng bá về phiên bản XXHS cần được xác nhận theo đúng phân loại và điều kiện sử dụng thực tế.')
+    .replace(/an toàn tuyệt đối/gi, 'an toàn hơn')
+    .replace(/chống vướng tuyệt vời/gi, 'hỗ trợ hạn chế vướng theo thiết kế')
+    .replace(/lưỡi BKK huyền thoại/gi, 'lưỡi BKK theo thông tin nhà bán')
+    .replace(/chống phai màu tuyệt đối/gi, 'hỗ trợ giữ màu theo mô tả nguồn')
+    .replace(/Kỷ lục ấn tượng:[\s\S]*?(?=\n\n|$)/giu, 'Thông tin quảng bá về phiên bản XXHS cần được xác nhận theo đúng phân loại và điều kiện sử dụng thực tế.')
+    .replace(/tuyệt đối/gi, 'theo mô tả nguồn')
+    .replace(/siêu phẩm/gi, 'sản phẩm nổi bật')
+    .replace(/cực kỳ/gi, 'tương đối');
+}
+
+const FLAGSHIP_SPEC_SUPPLEMENTS: Record<string, ProductSpec[]> = {
+  'lk-hoa-can-cau-dai-5h-lk-tong-hop-2026': [
+    { label: 'Độ cứng', value: '5H theo thông tin nguồn sản phẩm' },
+    { label: 'Tải tĩnh công bố', value: 'Khoảng 4,1–4,3 kg, thay đổi theo chiều dài' },
+    { label: 'Chiều dài', value: '3M6, 3M9, 4M5, 5M4, 6M3, 7M2' },
+  ],
+  'lk-hoa-moi-cau-chuyen-lure-chuot-lk-action-noi-va-lung-s7g-m8g-mskin8g-va-l12g-lung': [
+    { label: 'Action', value: 'Nổi và lửng theo phân loại trong tên sản phẩm' },
+    { label: 'Phân loại nhận diện', value: 'S/7g, M/8g, M/SKIN8g, L/12g lửng' },
+    { label: 'Nhu cầu sử dụng', value: 'Mồi lure mô phỏng chuột, dùng cho bài câu cá săn mồi' },
+  ],
+  'lk-hoa-day-du-chuyen-cau-lure-lk-red-x8-day-cau-chuyen-lure-lk-red-150m-day-lk-red-khong-phai-mau': [
+    { label: 'Kết cấu', value: 'Dây dù PE X8 theo tên sản phẩm' },
+    { label: 'Chiều dài nhận diện', value: '150m theo tên sản phẩm' },
+    { label: 'Size', value: '0.6, 0.8, 1.0, 1.5, 2.0, 2.5, 3.0' },
+  ],
+};
+
+function normalizeFlagshipSpecs(product: Product, specs: ProductSpec[]): ProductSpec[] {
+  const supplements = FLAGSHIP_SPEC_SUPPLEMENTS[product.slug] || [];
+  const merged = [...specs, ...supplements].map((spec) => ({
+    ...spec,
+    value: spec.value
+      .replace(/[^\n]*400kg[^\n]*/giu, 'Thông tin quảng bá về phiên bản đặc biệt cần được xác nhận theo điều kiện sử dụng thực tế.')
+      .replace(/Kỷ lục ấn tượng:[\s\S]*?(?=\.|$)/giu, 'Thông tin quảng bá về phiên bản đặc biệt cần được xác nhận theo điều kiện sử dụng thực tế')
+      .replace(/sức mạnh vô song/giu, 'khả năng sử dụng theo cấu hình')
+      .replace(/tuyệt đối/giu, 'theo mô tả nguồn'),
+  }));
+  const seen = new Set<string>();
+  return merged.filter((spec) => {
+    const key = spec.label.trim().toLocaleLowerCase('vi');
+    if (seen.has(key)) return false;
+    seen.add(key);
+    return true;
+  });
 }
 
 export function applySourceProductEnrichment(product: Product): Product {
   const sourceSlug = SOURCE_PRODUCT_SLUG_BY_CATALOG_SLUG[product.slug];
   const source = sourceSlug ? DOCAULKHOA_SOURCE_PRODUCTS[sourceSlug] : undefined;
-  if (!source) return product;
+  if (!source) return applyShopeeVariantFallback(product);
 
   const variants = source.variants.map((variant) => {
     const sourceSuffix = variant.id.replace(`${sourceSlug}-`, '');
@@ -84,13 +132,67 @@ export function applySourceProductEnrichment(product: Product): Product {
       ...variant,
       id: `${product.id}-${sourceSuffix}`,
       sku: generatedSourceSku ? `${product.id}-${sourceSuffix}` : variant.sku,
+      optionValues: variant.label.split(' · ').map((value) => value.trim()),
     };
   }).sort((left, right) => Number(left.stock === 0) - Number(right.stock === 0));
+  const groupNames = source.variants[0]?.groupName.split(' · ').map((value) => value.trim()) || [];
+  const variantGroups = groupNames.map((name, index) => ({
+    name,
+    options: [...new Set(variants.map((variant) => variant.optionValues?.[index]).filter((value): value is string => Boolean(value)))],
+  }));
   return {
     ...product,
+    sku: product.sku || variants[0]?.sku,
     description: normalizeSourceDescription(source.description),
-    specs: source.specs.length ? source.specs : product.specs,
+    specs: normalizeFlagshipSpecs(product, source.specs.length ? source.specs : product.specs || []),
     variants: variants.length ? variants : product.variants,
+    variantGroups: variantGroups.length ? variantGroups : product.variantGroups,
+  };
+}
+
+function productPrice(product: Product): number {
+  return product.salePrice || product.referencePrice || product.originalPrice || 0;
+}
+
+function applyShopeeVariantFallback(product: Product): Product {
+  if (product.variants?.length) return product;
+  const normalizedName = product.name.toLocaleLowerCase('vi-VN').replace(/[^a-z0-9à-ỹ]+/g, ' ').trim();
+  const entry = MECUABIN_SHOPEE_LINKS.find((item) =>
+    item.url === product.shopeeUrl ||
+    normalizedName.includes(item.name.toLocaleLowerCase('vi-VN').replace(/[^a-z0-9à-ỹ]+/g, ' ').trim()) ||
+    item.name.toLocaleLowerCase('vi-VN').replace(/[^a-z0-9à-ỹ]+/g, ' ').trim().includes(normalizedName)
+  );
+  const snapshot = entry ? SHOPEE_VARIANT_SNAPSHOT.find((item) => item.i === entry.itemId) : undefined;
+  if (!snapshot) return product;
+
+  const unavailable = new Set(snapshot.u.map((indices) => indices.join(':')));
+  const combinations = snapshot.v.reduce<number[][]>(
+    (rows, group) => rows.flatMap((row) => group.o.map((_, index) => [...row, index])),
+    [[]],
+  );
+  const price = productPrice(product);
+  const variants = combinations.map((indices, variantIndex) => {
+    const optionValues = indices.map((optionIndex, groupIndex) => snapshot.v[groupIndex].o[optionIndex]);
+    return {
+      id: `${product.id}-shopee-${variantIndex + 1}`,
+      label: optionValues.filter(Boolean).join(' · ') || 'Phiên bản tiêu chuẩn',
+      groupName: snapshot.v.map((group) => group.n || 'Phân loại').join(' · '),
+      price,
+      originalPrice: product.originalPrice && product.originalPrice > price ? product.originalPrice : undefined,
+      sku: `LK-${snapshot.i}-${indices.map((index) => index + 1).join('-')}`,
+      stock: unavailable.has(indices.join(':')) ? 0 : 1,
+      optionValues,
+    };
+  }).sort((left, right) => Number(left.stock === 0) - Number(right.stock === 0));
+
+  return {
+    ...product,
+    sku: product.sku || variants[0]?.sku,
+    variants,
+    variantGroups: snapshot.v.map((group) => ({
+      name: group.n || 'Phân loại',
+      options: group.o.filter(Boolean),
+    })),
   };
 }
 
