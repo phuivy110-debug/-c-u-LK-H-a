@@ -1,3 +1,4 @@
+import { LK_HOA_DECEMBER_GUIDES } from './lkHoaDecemberGuides';
 import { PRODUCT_GUIDES_BATCH_1 } from './productGuidesBatch1';
 import { PRODUCT_GUIDES_BATCH_2 } from './productGuidesBatch2';
 import { PRODUCT_GUIDES_BATCH_3 } from './productGuidesBatch3';
@@ -564,14 +565,22 @@ Nên chọn dây PE X8 LK Hòa size #1.5 đến #2.0 cho cá lóc sông/hồ, v�
   }
 ];
 
-export const GUIDE_ARTICLES: GuideArticle[] = [
+const EXISTING_GUIDES: GuideArticle[] = [
   ...AFFILIATE_REVIEW_GUIDES,
   ...NEW_GUIDES_WITH_IMAGES,
   ...BASE_GUIDE_ARTICLES,
   ...PRODUCT_GUIDES_BATCH_1,
   ...PRODUCT_GUIDES_BATCH_2,
   ...PRODUCT_GUIDES_BATCH_3
+];
+
+const updatedGuideSlugs = new Set(LK_HOA_DECEMBER_GUIDES.map((article) => article.slug));
+
+export const GUIDE_ARTICLES: GuideArticle[] = [
+  ...LK_HOA_DECEMBER_GUIDES,
+  ...EXISTING_GUIDES.filter((article) => !updatedGuideSlugs.has(article.slug)),
 ].filter((article) => !isConsolidatedGuide(article.slug)).map((article) => ({
   ...article,
   author: 'LK Hòa',
 }));
+
