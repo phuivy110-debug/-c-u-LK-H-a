@@ -45,8 +45,9 @@ assert.equal(getMecuabinShopeeUrl(ambiguous.name), undefined, 'Never guess betwe
 assert.equal(getMecuabinShopeeUrl('Unlisted product', 'https://s.shopee.vn/unknown'), 'https://s.shopee.vn/unknown');
 
 for (const products of [FALLBACK_PRODUCTS, loadServerProducts()]) {
-  assert.equal(products.length, 75);
-  assert.equal(products.filter(product => product.shopeeUrl).length, 73);
+  assert.equal(products.length, 74);
+  assert.equal(products.filter(product => product.shopeeUrl).length, 72);
+  assert.equal(products.filter(product => product.shopeeUrl === 'https://s.shopee.vn/60SbEIXsrC').length, 1);
   for (const product of products) {
     if (product.shopeeUrl) assert.ok(allowed.has(product.shopeeUrl), `Old link for ${product.slug}`);
     const html = renderToString(React.createElement(AffiliateButtons, {
@@ -93,13 +94,20 @@ Object.defineProperty(globalThis, 'localStorage', {
 try {
   globalThis.fetch = async () => new Response(Papa.unparse(legacyRows), { status: 200 });
   const synced = await fetchProductsFromGoogleSheet(DEFAULT_SHEET_URL);
-  assert.equal(synced.length, 70);
-  assert.equal(synced.filter(product => product.shopeeUrl).length, 68);
-  for (const [index, product] of synced.entries()) {
-    assert.equal(product.shopeeUrl, getMecuabinShopeeUrl(legacyRows[index].name, legacyRows[index].shopeeUrl));
-    assert.equal(product.id, generateStableTechnicalId(product.name, legacyRows[index].shopeeUrl, index + 2));
+  assert.equal(synced.length, 69);
+  assert.equal(synced.filter(product => product.shopeeUrl).length, 67);
+  for (const product of synced) {
+    const row = legacyRows[product.sourceRow! - 2];
+    assert.equal(product.shopeeUrl, getMecuabinShopeeUrl(row.name, row.shopeeUrl));
+    assert.equal(product.id, generateStableTechnicalId(product.name, row.shopeeUrl, product.sourceRow));
     assert.equal(product.referencePrice, 100000);
   }
+  const comboRow = legacyRows.find(row => getMecuabinShopeeUrl(row.name, row.shopeeUrl) === 'https://s.shopee.vn/60SbEIXsrC');
+  assert.ok(comboRow);
+  globalThis.fetch = async () => new Response(Papa.unparse([...legacyRows, comboRow]), { status: 200 });
+  const resynced = await fetchProductsFromGoogleSheet(DEFAULT_SHEET_URL);
+  assert.equal(resynced.length, synced.length, 'The repeated combo row does not return on sync');
+
   const stale = FALLBACK_PRODUCTS.map(product => {
     const entry = MECUABIN_SHOPEE_LINKS.find(item =>
       item.url ? item.url === product.shopeeUrl : item.name === product.name);
@@ -119,11 +127,11 @@ try {
 assert.equal(NEW_SHOPEE_PRODUCTS.length, 5);
 const originalProducts = FALLBACK_PRODUCTS.filter(product => !NEW_SHOPEE_PRODUCTS.some(item => item.id === product.id));
 const merged = mergeWithLocalAdditions(originalProducts);
-assert.equal(merged.length, 75);
+assert.equal(merged.length, 74);
 assert.deepEqual(merged.slice(0, 5), NEW_SHOPEE_PRODUCTS);
-assert.equal(mergeWithLocalAdditions(merged).length, 75, 'Repeated sync does not duplicate additions');
+assert.equal(mergeWithLocalAdditions(merged).length, 74, 'Repeated sync does not duplicate additions');
 const renamed = { ...NEW_SHOPEE_PRODUCTS[0], id: 'sheet-renamed', slug: 'sheet-renamed', name: 'Updated listing name' };
-assert.equal(mergeWithLocalAdditions([...originalProducts, renamed]).length, 75, 'Same affiliate item is not added twice');
+assert.equal(mergeWithLocalAdditions([...originalProducts, renamed]).length, 74, 'Same affiliate item is not added twice');
 for (const product of NEW_SHOPEE_PRODUCTS) {
   assert.ok(allowed.has(product.shopeeUrl));
   assert.ok(product.imageUrl?.startsWith('https://down-vn.img.susercontent.com/file/'));
@@ -134,4 +142,4 @@ for (const product of NEW_SHOPEE_PRODUCTS) {
   assert.equal(product.tiktokLinkStatus, 'none');
   assert.ok((product.description || '').length > 80);
 }
-console.log('PASS affiliate: 72 export links, 75 catalog entries, 2 hidden links, 5 new listings, SSR/buttons/sheet/cache and stable IDs.');
+console.log('PASS affiliate: 72 export links, 74 catalog entries, 2 hidden links, 5 new listings, SSR/buttons/sheet/cache and stable IDs.');

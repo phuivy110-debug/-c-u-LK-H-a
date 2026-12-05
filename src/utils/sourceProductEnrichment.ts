@@ -1,3 +1,4 @@
+import { removeDuplicateCheapMgCombo } from './catalogDuplicates';
 import { DOCAULKHOA_SOURCE_PRODUCTS } from '../data/docaulkhoaSourceData';
 import { MECUABIN_SHOPEE_LINKS } from '../data/mecuabinShopeeLinks';
 import { SHOPEE_VARIANT_SNAPSHOT } from '../data/shopeeVariantSnapshot';
@@ -151,5 +152,5 @@ function applyShopeeVariantFallback(product: Product): Product {
 }
 
 export function applySourceCatalogEnrichment(products: Product[]): Product[] {
-  return products.map(applySourceProductEnrichment);
+  return removeDuplicateCheapMgCombo(products.map(applySourceProductEnrichment));
 }

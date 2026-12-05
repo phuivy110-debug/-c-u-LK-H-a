@@ -119,20 +119,20 @@ async function runTests() {
   }
 
   // ----------------------------------------------------
-  // Test Group 3: Real Fetching & Syncing 66 Products
+  // Test Group 3: Real Fetching & Syncing 65 Products
   // ----------------------------------------------------
   console.log('\n🔹 Test Group 3: Real Fetching & Syncing from Google Sheet');
   try {
     const products = await fetchProductsFromGoogleSheet(DEFAULT_SHEET_URL);
-    assert(products.length === 66, `Fetched exactly 66 products from Google Sheet (got ${products.length})`);
+    assert(products.length === 65, `Fetched exactly 65 products from Google Sheet (got ${products.length})`);
     assert(products.every((product) => !product.isFlashSale), 'Do not infer flash sale from price difference without an explicit promotion flag');
 
     const shopeeCount = products.filter((p) => p.shopeeUrl && p.shopeeUrl.startsWith('https://s.shopee.vn/')).length;
-    assert(shopeeCount === 65, `65 products have Shopee links; one sheet product awaits its mecuabin link (got ${shopeeCount})`);
+    assert(shopeeCount === 64, `64 products have Shopee links; one sheet product awaits its mecuabin link (got ${shopeeCount})`);
 
     const shopeeUrls = products.flatMap((p) => p.shopeeUrl ? [p.shopeeUrl] : []);
     const uniqueShopeeUrls = new Set(shopeeUrls);
-    assert(uniqueShopeeUrls.size === 64, `64 distinct Shopee destinations; duplicate combo rows share their item link (got ${uniqueShopeeUrls.size})`);
+    assert(uniqueShopeeUrls.size === 64, `64 distinct Shopee destinations after removing the duplicate combo (got ${uniqueShopeeUrls.size})`);
     const allowedLinks = new Set(MECUABIN_SHOPEE_LINKS.flatMap(entry => entry.url ? [entry.url] : []));
     assert(shopeeUrls.every(url => allowedLinks.has(url)), 'Every sheet purchase link belongs to the supplied mecuabin export');
     const disabledNames = new Set(MECUABIN_SHOPEE_LINKS.filter(entry => entry.url === null).map(entry => entry.name));
@@ -151,7 +151,7 @@ async function runTests() {
       cache?.spreadsheetId === extractSpreadsheetId(DEFAULT_SHEET_URL),
       'Cache spreadsheetId is correct'
     );
-    assert(cache?.products.length === 66, 'Cached products count is 66');
+    assert(cache?.products.length === 65, 'Cached products count is 65');
 
   } catch (err: any) {
     console.error('Fetch test failed:', err);

@@ -5,6 +5,7 @@ import { validateAffiliateUrl } from '../components/AffiliateButtons';
 import { FALLBACK_PRICE_MAP, FALLBACK_PRODUCTS } from '../data/fallbackProducts';
 import { generateSeoProductDescription } from './productDescription';
 import { getMecuabinShopeeUrl } from './shopeeAffiliateLinks';
+import { removeDuplicateCheapMgCombo } from './catalogDuplicates';
 import { applySourceProductEnrichment } from './sourceProductEnrichment';
 
 export const PUBLISHED_FALLBACK_CSV_URL =
@@ -190,7 +191,7 @@ export function generateStableTechnicalId(name: string, shopeeUrl: string = '', 
 
 export function ensureUniqueProductIds(products: Product[]): Product[] {
   const seenIds = new Set<string>();
-  return products.map((p, idx) => {
+  const normalized = products.map((p, idx) => {
     let id = p.id || `prod-${idx + 1}`;
     if (seenIds.has(id)) {
       id = `${id}-row${p.sourceRow || idx + 1}`;
@@ -203,6 +204,7 @@ export function ensureUniqueProductIds(products: Product[]): Product[] {
     seenIds.add(id);
     return applySourceProductEnrichment({ ...p, id, shopeeUrl: getMecuabinShopeeUrl(p.name, p.shopeeUrl) });
   });
+  return removeDuplicateCheapMgCombo(normalized);
 }
 
 export function cleanupLegacyCaches(): void {
