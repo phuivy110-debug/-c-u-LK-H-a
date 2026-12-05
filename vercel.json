@@ -24,6 +24,11 @@
   },
   "redirects": [
     {
+      "source": "/san-pham/lk-hoa-bo-2-san-pham-can-cheap-va-may-daiwa-mg-bo-2-can-chuyen-cau-lure-2",
+      "destination": "/san-pham/lk-hoa-bo-2-san-pham-can-cheap-va-may-daiwa-mg-bo-2-can-chuyen-cau-lure",
+      "permanent": true
+    },
+    {
       "source": "/danh-muc/tat-ca",
       "destination": "/san-pham",
       "permanent": true

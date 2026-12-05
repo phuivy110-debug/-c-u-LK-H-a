@@ -1368,6 +1368,38 @@ export function createApiApp(): express.Express {
     return { ok: true as const, order: record, deduplicated: false };
   };
 
+  app.post('/api/admin/test-orders', requireAdmin, async (req, res) => {
+    res.setHeader('Cache-Control', 'no-store');
+    try {
+      const { productId, variantId, quantity, couponCode, paymentMethod, province } = req.body || {};
+      if (typeof productId !== 'string' || typeof variantId !== 'string'
+        || !Number.isInteger(quantity) || quantity < 1 || quantity > 99
+        || !['cod', 'vietqr'].includes(paymentMethod)
+        || !['TP. Hồ Chí Minh', 'Hà Nội'].includes(province)) {
+        return res.status(400).json({ error: 'Vui lòng chọn sản phẩm, phân loại, khu vực giao và số lượng từ 1 đến 99.' });
+      }
+
+      const resolved = resolveAuthoritativeItems([{ productId, variantId, quantity }]);
+      if (!resolved.ok || resolved.items[0].variantId !== variantId) {
+        return res.status(400).json({ error: 'Sản phẩm hoặc phân loại không còn khả dụng.' });
+      }
+
+      const code = typeof couponCode === 'string' ? couponCode.trim().slice(0, 64).toUpperCase() : '';
+      const totals = calculateCheckoutTotals(resolved.items, code, await loadManagedCoupons());
+
+      return res.status(201).json({
+        orderCode: `TEST-${crypto.randomUUID().slice(0, 8).toUpperCase()}`,
+        item: resolved.items[0],
+        paymentMethod,
+        province,
+        totals,
+        estimatedDelivery: estimateDeliveryWindow(province),
+      });
+    } catch {
+      return res.status(500).json({ error: 'Chưa tạo được đơn thử. Vui lòng thử lại.' });
+    }
+  });
+
   app.post('/api/orders', async (req, res) => {
     try {
       const order = req.body;

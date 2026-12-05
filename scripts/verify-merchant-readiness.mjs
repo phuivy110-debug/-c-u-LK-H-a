@@ -4,7 +4,7 @@ import { createRequire } from 'node:module';
 const require = createRequire(import.meta.url);
 const { loadServerProducts, generateGoogleMerchantXml } = require('../api/_bundled_seo.cjs');
 const products = loadServerProducts().filter((product) => product.status === 'active');
-assert.ok(products.length >= 75, `Expected at least 75 active products, got ${products.length}`);
+assert.ok(products.length >= 74, `Expected at least 74 active products, got ${products.length}`);
 for (const product of products) {
   assert.ok(product.id && product.slug && product.name, `Missing identity: ${product.name}`);
   assert.ok(product.imageUrl && /^https?:\/\//.test(product.imageUrl), `Missing image: ${product.name}`);

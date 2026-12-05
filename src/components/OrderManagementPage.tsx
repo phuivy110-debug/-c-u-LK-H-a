@@ -29,6 +29,7 @@ import type {
 } from '../types';
 import { formatPrice } from '../utils/catalog';
 import { loadLocalOrders, updateLocalOrder } from '../utils/cartStore';
+import { OrderTestingPanel } from './OrderTestingPanel';
 import { OrderSummaryDashboard } from './OrderSummaryDashboard';
 
 const LOCAL_BROWSER_MODE_TOKEN = '__local_browser_mode__';
@@ -154,6 +155,7 @@ export const OrderManagementPage: React.FC<OrderManagementPageProps> = ({ onNavi
   const [authError, setAuthError] = useState('');
   const [authLoading, setAuthLoading] = useState(false);
 
+  const [testingOpened, setTestingOpened] = useState(false);
   const [activeTab, setActiveTab] = useState<'orders' | 'shipping'>('orders');
   const [orders, setOrders] = useState<OrderRecord[]>([]);
   const [connectors, setConnectors] = useState<ConnectorSummary[]>([]);
@@ -886,7 +888,10 @@ export const OrderManagementPage: React.FC<OrderManagementPageProps> = ({ onNavi
           </button>
           <button
             type="button"
-            onClick={() => setAdminToken(null)}
+            onClick={() => {
+              setTestingOpened(false);
+              setAdminToken(null);
+            }}
             className="min-h-10 px-3.5 py-2 rounded-xl border border-slate-700 hover:bg-slate-800 text-xs font-bold text-slate-300 flex items-center gap-1.5 cursor-pointer"
           >
             <LogOut className="w-3.5 h-3.5" />
@@ -911,6 +916,15 @@ export const OrderManagementPage: React.FC<OrderManagementPageProps> = ({ onNavi
             Kết nối lại máy chủ
           </button>
         </div>
+      )}
+
+      {!isLocalBrowserMode && (
+        <details onToggle={(event) => {
+          if (event.currentTarget.open) setTestingOpened(true);
+        }} className="rounded-xl border border-slate-800 bg-[#111827] p-4">
+          <summary className="cursor-pointer text-sm font-bold text-white">Kiểm thử tài khoản và đơn hàng</summary>
+          {testingOpened && <OrderTestingPanel adminToken={adminToken} />}
+        </details>
       )}
 
       {/* Telegram quick setup: keep the most important alert channel visible without hunting through tabs. */}
