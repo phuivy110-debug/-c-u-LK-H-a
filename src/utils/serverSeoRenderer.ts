@@ -413,6 +413,9 @@ export function renderSeoPage(
 
     if (product) {
       const displayName = productDisplayName(product);
+      const isBundle = /\b(?:combo|bộ\s+(?:\d+|sản phẩm|cần))\b/iu.test(displayName);
+      const namedBrand = /\b(Daiwa|Horal)\b/i.exec(displayName)?.[1];
+      const brand = isBundle ? undefined : namedBrand ?? (/\bLK\b/i.test(displayName) ? 'LK Hòa' : undefined);
       const priceFormatted = product.referencePrice ? `${product.referencePrice.toLocaleString('vi-VN')}đ` : 'Giá tốt';
       title = `${displayName} – ${priceFormatted} | Đồ Câu LK Hòa Chính Hãng`;
       description = `Mua ${displayName} chính hãng tại Đồ Câu LK Hòa (docaulkhoa.vn): giá ${priceFormatted}, giao hàng toàn quốc, đóng ống PVC bảo vệ ngọn cần, hỗ trợ COD đồng kiểm & VietQR.`;
@@ -448,6 +451,7 @@ export function renderSeoPage(
           'description': productDescription,
           ...(product.sku ? { 'sku': product.sku } : {}),
           'category': product.category,
+          ...(brand ? { 'brand': { '@type': 'Brand', 'name': brand } } : {}),
           ...(product.referencePrice ? {
             'offers': {
               '@type': 'Offer',
@@ -483,7 +487,9 @@ export function renderSeoPage(
                 'applicableCountry': 'VN',
                 'returnPolicyCategory': 'https://schema.org/MerchantReturnFiniteReturnWindow',
                 'merchantReturnDays': 7,
-                'returnMethod': 'https://schema.org/ReturnByMail'
+                'returnMethod': 'https://schema.org/ReturnByMail',
+                'returnFees': 'https://schema.org/ReturnFeesCustomerResponsibility',
+                'merchantReturnLink': `${DOMAIN}/chinh-sach-bao-hanh-doi-tra`
               }
             }
           } : {}),
