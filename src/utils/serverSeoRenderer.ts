@@ -461,7 +461,8 @@ export function renderSeoPage(
               'availability': 'https://schema.org/InStock',
               'url': canonicalUrl,
               'seller': {
-                '@type': 'Organization',
+                '@type': 'OnlineStore',
+                '@id': `${DOMAIN}/#organization`,
                 'name': 'Đồ Câu LK Hòa',
                 'url': DOMAIN
               },
@@ -481,15 +482,6 @@ export function renderSeoPage(
                   'handlingTime': { '@type': 'QuantitativeValue', 'minValue': 0, 'maxValue': 1, 'unitCode': 'DAY' },
                   'transitTime': { '@type': 'QuantitativeValue', 'minValue': 1, 'maxValue': 4, 'unitCode': 'DAY' }
                 }
-              },
-              'hasMerchantReturnPolicy': {
-                '@type': 'MerchantReturnPolicy',
-                'applicableCountry': 'VN',
-                'returnPolicyCategory': 'https://schema.org/MerchantReturnFiniteReturnWindow',
-                'merchantReturnDays': 7,
-                'returnMethod': 'https://schema.org/ReturnByMail',
-                'returnFees': 'https://schema.org/ReturnFeesCustomerResponsibility',
-                'merchantReturnLink': `${DOMAIN}/chinh-sach-bao-hanh-doi-tra`
               }
             }
           } : {}),
@@ -619,14 +611,33 @@ export function renderSeoPage(
     description = 'Chính sách bảo hành ngọn cần, đổi mới 1-1 trong 7 ngày và hướng dẫn kiểm tra hàng khi nhận tại Đồ Câu LK Hòa.';
     keywords = 'bảo hành đồ câu lk hòa, đổi trả cần câu, thay lóng ngọn cần';
     seoBodyHtml = `<main><article><h1>Chính sách bảo hành &amp; đổi trả Đồ Câu LK Hòa</h1><p>Đổi mới 1-1 trong 7 ngày nếu sản phẩm lỗi từ nhà sản xuất hoặc hư hỏng trong quá trình vận chuyển. Hỗ trợ thay thế lóng cần, ngọn cần chính hãng trọn đời cho khách hàng mua tại docaulkhoa.vn.</p></article></main>`;
-    jsonLdData = {
+    jsonLdData = [
+    {
       '@context': 'https://schema.org',
       '@type': 'WebPage',
       'name': 'Chính sách bảo hành & đổi trả',
       'description': description,
       'url': canonicalUrl,
       'isPartOf': { '@type': 'WebSite', 'name': 'Đồ Câu LK Hòa', 'url': DOMAIN }
-    };
+    },
+    {
+      '@context': 'https://schema.org',
+      '@type': 'OnlineStore',
+      '@id': `${DOMAIN}/#organization`,
+      'name': 'Đồ Câu LK Hòa',
+      'url': DOMAIN,
+      'hasMerchantReturnPolicy': {
+        '@type': 'MerchantReturnPolicy',
+        'applicableCountry': 'VN',
+        'returnPolicyCategory': 'https://schema.org/MerchantReturnFiniteReturnWindow',
+        'merchantReturnDays': 7,
+        'returnMethod': 'https://schema.org/ReturnByMail',
+        'returnFees': 'https://schema.org/ReturnFeesCustomerResponsibility',
+        'customerRemorseReturnFees': 'https://schema.org/ReturnFeesCustomerResponsibility',
+        'itemDefectReturnFees': 'https://schema.org/FreeReturn',
+        'merchantReturnLink': canonicalUrl
+      }
+    }];
   }
 
   // ROUTE 5c: Shipping & Delivery Policy
@@ -752,7 +763,8 @@ export function renderSeoPage(
     jsonLdData = [
       {
         '@context': 'https://schema.org',
-        '@type': 'Organization',
+        '@type': 'OnlineStore',
+        '@id': `${DOMAIN}/#organization`,
         'name': 'Đồ Câu LK Hòa',
         'alternateName': 'LK Hòa Fishing',
         'url': DOMAIN,
