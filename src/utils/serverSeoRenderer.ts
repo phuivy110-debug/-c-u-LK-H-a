@@ -5,6 +5,7 @@ import { Product } from '../types';
 import { CATEGORIES } from '../data/products';
 import { GUIDE_ARTICLES } from '../data/guides';
 import { FALLBACK_PRODUCTS } from '../data/fallbackProducts';
+import { VERIFIED_TIKTOK_PRODUCTS } from '../data/newTikTokProducts';
 import { sanitizeGuideMarkdown } from './guideContent';
 import { getProductDescription } from './productDescription';
 import { getMecuabinShopeeUrl } from './shopeeAffiliateLinks';
@@ -20,9 +21,7 @@ function enrichServerProducts(products: Product[]): Product[] {
     ...product,
     description: getProductDescription(product),
   }));
-  const verifiedTikTokProducts = FALLBACK_PRODUCTS.filter((product) =>
-    product.tiktokUrl?.includes('shop.tiktok.com/view/product/'),
-  );
+  const verifiedTikTokProducts = VERIFIED_TIKTOK_PRODUCTS;
 
   return enriched.map((product) => {
     const verified = verifiedTikTokProducts.find((source) =>
@@ -41,7 +40,6 @@ function enrichServerProducts(products: Product[]): Product[] {
       status: product.status,
       featured: product.featured,
       sourceRow: product.sourceRow,
-      ...(verified.id === 'sp_22_lk-hoa-mua-01-can-' ? { variants: [] } : {}),
     };
   });
 }
