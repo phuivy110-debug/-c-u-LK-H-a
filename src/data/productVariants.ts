@@ -52,6 +52,7 @@ function buildStandardVariant(product: Product): ProductVariant {
     originalPrice:
       product.originalPrice && product.originalPrice > price ? product.originalPrice : undefined,
     sku: product.sku || product.id,
+    stock: product.stock ?? 100,
   };
 }
 
