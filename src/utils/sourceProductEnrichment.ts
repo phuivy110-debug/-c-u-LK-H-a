@@ -75,10 +75,33 @@ function normalizeSourceDescription(description: string): string {
     .replace(/an toàn tuyệt đối/gi, 'an toàn hơn');
 }
 
+function positivePrice(value: number | undefined): number | undefined {
+  return typeof value === 'number' && Number.isFinite(value) && value > 0 ? value : undefined;
+}
+
+function normalizePriceAndStock(product: Product): Product {
+  const variants = product.variants?.map((variant) => {
+    const regularPrice = positivePrice(variant.originalPrice) || positivePrice(variant.price) || 0;
+    return { ...variant, price: regularPrice, originalPrice: undefined, stock: 100 };
+  });
+  const regularPrice = variants?.length
+    ? Math.min(...variants.map((variant) => variant.price).filter((price) => price > 0))
+    : positivePrice(product.originalPrice) || positivePrice(product.referencePrice) || positivePrice(product.salePrice) || 0;
+  return {
+    ...product,
+    ...(regularPrice > 0 ? { referencePrice: regularPrice, salePrice: regularPrice } : {}),
+    originalPrice: undefined,
+    saleDiscountPercent: undefined,
+    isFlashSale: false,
+    stock: 100,
+    variants,
+  };
+}
+
 export function applySourceProductEnrichment(product: Product): Product {
   const sourceSlug = SOURCE_PRODUCT_SLUG_BY_CATALOG_SLUG[product.slug];
   const source = sourceSlug ? DOCAULKHOA_SOURCE_PRODUCTS[sourceSlug] : undefined;
-  if (!source) return applyShopeeVariantFallback(product);
+  if (!source) return normalizePriceAndStock(applyShopeeVariantFallback(product));
 
   const variants = source.variants.map((variant) => {
     const sourceSuffix = variant.id.replace(`${sourceSlug}-`, '');
@@ -95,14 +118,14 @@ export function applySourceProductEnrichment(product: Product): Product {
     name,
     options: [...new Set(variants.map((variant) => variant.optionValues?.[index]).filter((value): value is string => Boolean(value)))],
   }));
-  return {
+  return normalizePriceAndStock({
     ...product,
     sku: product.sku || variants[0]?.sku,
     description: normalizeSourceDescription(source.description),
     specs: source.specs.length ? source.specs : product.specs,
     variants: variants.length ? variants : product.variants,
     variantGroups: variantGroups.length ? variantGroups : product.variantGroups,
-  };
+  });
 }
 
 function productPrice(product: Product): number {
