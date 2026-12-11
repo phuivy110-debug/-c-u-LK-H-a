@@ -41,6 +41,7 @@ function enrichServerProducts(products: Product[]): Product[] {
       status: product.status,
       featured: product.featured,
       sourceRow: product.sourceRow,
+      ...(verified.id === 'sp_22_lk-hoa-mua-01-can-' ? { variants: [] } : {}),
     };
   });
 }
