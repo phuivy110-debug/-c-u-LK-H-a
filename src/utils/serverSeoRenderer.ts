@@ -16,10 +16,33 @@ import { DOMAIN } from './site';
 export { DOMAIN } from './site';
 
 function enrichServerProducts(products: Product[]): Product[] {
-  return applySourceCatalogEnrichment(products).map((product) => ({
+  const enriched = applySourceCatalogEnrichment(products).map((product) => ({
     ...product,
     description: getProductDescription(product),
   }));
+  const verifiedTikTokProducts = FALLBACK_PRODUCTS.filter((product) =>
+    product.tiktokUrl?.includes('shop.tiktok.com/view/product/'),
+  );
+
+  return enriched.map((product) => {
+    const verified = verifiedTikTokProducts.find((source) =>
+      source.id === product.id ||
+      source.slug === product.slug ||
+      (source.sourceRow > 0 && source.sourceRow === product.sourceRow),
+    );
+    if (!verified) return product;
+
+    return {
+      ...product,
+      ...verified,
+      id: product.id,
+      slug: product.slug,
+      shopeeUrl: product.shopeeUrl || verified.shopeeUrl,
+      status: product.status,
+      featured: product.featured,
+      sourceRow: product.sourceRow,
+    };
+  });
 }
 
 // Fallback CSV parsing or fallback products on server side

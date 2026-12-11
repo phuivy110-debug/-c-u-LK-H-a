@@ -1,9 +1,11 @@
 import { Product } from "../types";
 import { NEW_SHOPEE_PRODUCTS } from './newShopeeProducts';
+import { NEW_TIKTOK_PRODUCTS } from './newTikTokProducts';
 import { applySourceCatalogEnrichment } from '../utils/sourceProductEnrichment';
 
 const RAW_FALLBACK_PRODUCTS: Product[] = [
   ...NEW_SHOPEE_PRODUCTS,
+  ...NEW_TIKTOK_PRODUCTS,
   {
     "id": "sp_1_lk-hoa-mua-01-can-",
     "slug": "lk-hoa-mua-01-can-soil-tang-01-cuon-du-lk-x4-can-solid-da-nang-tai-tinh-10kg",
@@ -280,12 +282,12 @@ const RAW_FALLBACK_PRODUCTS: Product[] = [
   {
     "id": "sp_14_lk-hoa-mua-01-can-",
     "slug": "lk-hoa-mua-01-can-tang-01-du-lk-x4-can-cau-solid-pro-lk-2026",
-    "name": "[LK HÒA] [ MUA 01 CẦN TẶNG 01 DÙ LK X4 ] CẦN CÂU SOLID PRO LK 2026",
+    "name": "Cần câu Solid Pro LK 2026 độ cứng M",
     "category": "Cần Câu",
     "shopeeUrl": "https://s.shopee.vn/5LCuR4aQD8",
-    "tiktokUrl": "https://vt.tiktok.com/ZS9kJHJuDnoUp-AeYDB/",
+    "tiktokUrl": "https://shop.tiktok.com/view/product/1735425308291400728?region=VN",
     "tiktokLinkStatus": "verified-product",
-    "imageUrl": "https://down-vn.img.susercontent.com/file/vn-11134207-81ztc-mqiforgqghsd3d",
+    "imageUrl": "https://p16-oec-sg.ibyteimg.com/tos-alisg-i-aphluv4xwc-sg/c06ee75f67244a2ab833b9b237bd00db~tplv-aphluv4xwc-resize-webp:800:800.webp",
     "originalPrice": 1550000,
     "referencePrice": 1250000,
     "salePrice": 1250000,
@@ -295,8 +297,17 @@ const RAW_FALLBACK_PRODUCTS: Product[] = [
     "status": "active",
     "featured": false,
     "sourceRow": 15,
-    "description": "Sản phẩm [LK HÒA] [ MUA 01 CẦN TẶNG 01 DÙ LK X4 ] CẦN CÂU SOLID PRO LK 2026 chính hãng thuộc danh mục Cần Câu đồ câu LK Hòa.",
-    "updatedAt": "2026-08-15T12:03:23.959Z"
+    "description": "Cần Solid Pro LK 2026 độ cứng M. Listing TikTok Shop hiện ghi các lựa chọn màu hồng, xanh dương, đen, cam và xanh lá; giá niêm yết 1.550.000đ, giá hiển thị 1.250.000đ tại thời điểm đối chiếu ngày 11/12/2026.",
+    "variants": [
+      { "id": "1735425308291400728-pink", "label": "Hồng", "groupName": "Màu sắc", "price": 1250000, "originalPrice": 1550000, "sku": "1735425308291400728-HONG", "optionValues": ["Hồng"] },
+      { "id": "1735425308291400728-blue", "label": "Xanh dương", "groupName": "Màu sắc", "price": 1250000, "originalPrice": 1550000, "sku": "1735425308291400728-XANH-DUONG", "optionValues": ["Xanh dương"] },
+      { "id": "1735425308291400728-black", "label": "Đen", "groupName": "Màu sắc", "price": 1250000, "originalPrice": 1550000, "sku": "1735425308291400728-DEN", "optionValues": ["Đen"] },
+      { "id": "1735425308291400728-orange", "label": "Cam", "groupName": "Màu sắc", "price": 1250000, "originalPrice": 1550000, "sku": "1735425308291400728-CAM", "optionValues": ["Cam"] },
+      { "id": "1735425308291400728-green", "label": "Xanh lá", "groupName": "Màu sắc", "price": 1250000, "originalPrice": 1550000, "sku": "1735425308291400728-XANH-LA", "optionValues": ["Xanh lá"] }
+    ],
+    "variantGroups": [{ "name": "Màu sắc", "options": ["Hồng", "Xanh dương", "Đen", "Cam", "Xanh lá"] }],
+    "specs": [{ "label": "Dòng sản phẩm", "value": "Solid Pro LK 2026" }, { "label": "Độ cứng", "value": "M" }, { "label": "Màu sắc theo listing", "value": "Hồng, xanh dương, đen, cam, xanh lá" }],
+    "updatedAt": "2026-12-11T22:48:00+07:00",
   },
   {
     "id": "sp_15_lk-hoa-can-cau-chu",
@@ -448,23 +459,26 @@ const RAW_FALLBACK_PRODUCTS: Product[] = [
   {
     "id": "sp_22_lk-hoa-mua-01-can-",
     "slug": "lk-hoa-mua-01-can-tang-01-tui-luoi-ro-chep-12-cai-can-cau-tay-lk-hoa---phien-ban-san-ro-chep---4h",
-    "name": "[LK HÒA] [Mua 01 cần tặng 01 túi lưỡi rô chép 12 cái] CẦN CÂU TAY LK HÒA - PHIÊN BẢN SĂN RÔ CHÉP - 4H",
+    "name": "Cần câu tay LK Hòa phiên bản săn Rô Chép 4H",
     "category": "Cần Câu",
     "shopeeUrl": "https://s.shopee.vn/5q9B1zYWCD",
-    "tiktokUrl": "https://vt.tiktok.com/ZS9kJHJuDnoUp-AeYDB/",
+    "tiktokUrl": "https://shop.tiktok.com/view/product/1729949800443578392?region=VN",
     "tiktokLinkStatus": "verified-product",
-    "imageUrl": "https://down-vn.img.susercontent.com/file/vn-11134207-7ras8-m0u7dwpmb43za5",
-    "originalPrice": 890000,
-    "referencePrice": 690000,
-    "salePrice": 690000,
-    "saleDiscountPercent": 22,
+    "imageUrl": "https://p16-oec-va.ibyteimg.com/tos-maliva-i-o3syd03w52-us/9b822702703f4658aeb60f5bca5384b4~tplv-o3syd03w52-resize-webp:800:800.webp",
+    "originalPrice": 950000,
+    "referencePrice": 950000,
+    "salePrice": 950000,
+    "saleDiscountPercent": 0,
     "isFlashSale": false,
     "priceSource": "google-sheet",
     "status": "active",
     "featured": false,
     "sourceRow": 23,
-    "description": "Sản phẩm [LK HÒA] [Mua 01 cần tặng 01 túi lưỡi rô chép 12 cái] CẦN CÂU TAY LK HÒA - PHIÊN BẢN SĂN RÔ CHÉP - 4H chính hãng thuộc danh mục Cần Câu đồ câu LK Hòa.",
-    "updatedAt": "2026-08-15T12:03:23.959Z"
+    "description": "Cần câu tay LK Hòa phiên bản săn Rô Chép, độ cứng 4H. TikTok Shop hiển thị mức giá 950.000đ; các phân loại chiều dài được ghi trên listing và cần chọn theo tình trạng hàng thực tế. Mô tả có chỗ ghi không thống nhất về size 3m9, nên chưa đưa size này vào lựa chọn trên web.",
+    "variants": [],
+    "variantGroups": [],
+    "specs": [{ "label": "Dòng sản phẩm", "value": "Cần tay LK Hòa phiên bản săn Rô Chép" }, { "label": "Độ cứng", "value": "4H" }, { "label": "Các chiều dài được nêu trong listing", "value": "2m7, 3m6, 4m5, 5m4, 6m3, 7m2; phần mô tả có thêm 3m9 chưa xác minh" }, { "label": "Giá quan sát", "value": "950.000đ; kiểm tra lại theo phân loại trên TikTok Shop" }],
+    "updatedAt": "2026-12-11T22:48:00+07:00",
   },
   {
     "id": "sp_23_lk-hoa-mua-01-can-",
