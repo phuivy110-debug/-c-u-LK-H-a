@@ -82,10 +82,11 @@ function positivePrice(value: number | undefined): number | undefined {
 function normalizePriceAndStock(product: Product): Product {
   const variants = product.variants?.map((variant) => {
     const regularPrice = positivePrice(variant.originalPrice) || positivePrice(variant.price) || 0;
-    return { ...variant, price: regularPrice, originalPrice: undefined, stock: 100 };
+    return { ...variant, price: regularPrice, originalPrice: undefined };
   });
-  const regularPrice = variants?.length
-    ? Math.min(...variants.map((variant) => variant.price).filter((price) => price > 0))
+  const variantPrices = variants?.map((variant) => variant.price).filter((price) => price > 0) || [];
+  const regularPrice = variantPrices.length
+    ? Math.min(...variantPrices)
     : positivePrice(product.originalPrice) || positivePrice(product.referencePrice) || positivePrice(product.salePrice) || 0;
   return {
     ...product,
@@ -93,7 +94,6 @@ function normalizePriceAndStock(product: Product): Product {
     originalPrice: undefined,
     saleDiscountPercent: undefined,
     isFlashSale: false,
-    stock: 100,
     variants,
   };
 }
