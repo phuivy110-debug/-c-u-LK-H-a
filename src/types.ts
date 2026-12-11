@@ -61,6 +61,7 @@ export interface Product {
   gallery?: string[];
   youtubeUrl?: string;
   soldCount?: number;
+  stock?: number;
   rating?: number;
   reviewCount?: number;
   variants?: ProductVariant[];
